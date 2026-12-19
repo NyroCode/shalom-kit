@@ -60,13 +60,27 @@ pub struct Coincidencia {
 /// Busca agencias por lo que escribió el cliente ("shalom cerro colorado aqp").
 /// Devuelve las mejores primero. Nunca elige sola: si hay empate, decide la tienda.
 pub fn buscar_agencias(catalogo: &[Agencia], texto: &str, max: usize) -> Vec<Coincidencia> {
+    buscar(catalogo, texto, max, false)
+}
+
+/// Como `buscar_agencias`, pero también mira las agencias que hoy no reciben envíos,
+/// para poder decirle a la tienda por qué no se eligió ninguna.
+pub fn buscar_incluyendo_cerradas(
+    catalogo: &[Agencia],
+    texto: &str,
+    max: usize,
+) -> Vec<Coincidencia> {
+    buscar(catalogo, texto, max, true)
+}
+
+fn buscar(catalogo: &[Agencia], texto: &str, max: usize, cerradas: bool) -> Vec<Coincidencia> {
     let buscados = tokens(texto);
     if buscados.is_empty() {
         return Vec::new();
     }
     let mut out: Vec<Coincidencia> = catalogo
         .iter()
-        .filter(|a| a.recibe != Some(false))
+        .filter(|a| cerradas || a.recibe != Some(false))
         .filter_map(|a| {
             let nombre: HashSet<String> = tokens(&a.nombre).into_iter().collect();
             let lugar: HashSet<String> = [&a.distrito, &a.provincia, &a.departamento]
@@ -103,6 +117,16 @@ pub fn buscar_agencias(catalogo: &[Agencia], texto: &str, max: usize) -> Vec<Coi
         b.puntaje
             .total_cmp(&a.puntaje)
             .then_with(|| a.agencia.nombre.cmp(&b.agencia.nombre))
+    });
+    // La misma agencia puede venir dos veces en un catálogo armado a mano: se lista una vez.
+    let mut vistas = HashSet::new();
+    out.retain(|c| {
+        vistas.insert(c.agencia.id.clone())
+            && vistas.insert(format!(
+                "~{}|{}",
+                normalizar_texto_simple(&c.agencia.nombre),
+                normalizar_texto_simple(&c.agencia.distrito)
+            ))
     });
     out.truncate(max);
     out
@@ -156,6 +180,7 @@ fn como_texto(v: &Value) -> Option<String> {
 /// Lee un catálogo desde filas sueltas (CSV o JSON exportado). Acepta encabezados
 /// con o sin tildes y en mayúsculas. Descarta filas sin id o sin nombre.
 pub fn catalogo_desde_filas(filas: &[serde_json::Map<String, Value>]) -> Vec<Agencia> {
+    let mut ids = HashSet::new();
     filas
         .iter()
         .filter_map(|f| {
@@ -181,6 +206,8 @@ pub fn catalogo_desde_filas(filas: &[serde_json::Map<String, Value>]) -> Vec<Age
                 recibe,
             })
         })
+        // Un id repetido se queda con la primera fila.
+        .filter(|a| ids.insert(a.id.clone()))
         .collect()
 }
 

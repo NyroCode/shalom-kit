@@ -84,25 +84,22 @@ pub fn importar_pedidos(
 }
 
 /// Problemas de cada pedido: `{codigo: [problemas]}` (solo los que tienen alguno).
+/// Con el catálogo también dice si la agencia no recibe envíos y señala pedidos repetidos.
 #[wasm_bindgen]
-pub fn validar_pedidos(pedidos_json: &str) -> String {
+pub fn validar_pedidos(pedidos_json: &str, catalogo_json: &str) -> String {
     let pedidos: Vec<Pedido> = match leer(pedidos_json, "los pedidos") {
         Ok(p) => p,
         Err(e) => return error(e),
     };
-    let m: serde_json::Map<String, Value> = pedidos
-        .iter()
-        .filter_map(|p| {
-            let pr = validar::validar_pedido(p);
-            (!pr.is_empty()).then(|| {
-                (
-                    p.codigo.clone(),
-                    serde_json::to_value(pr).unwrap_or(Value::Null),
-                )
-            })
-        })
-        .collect();
-    Value::Object(m).to_string()
+    let catalogo: Vec<Agencia> = if catalogo_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        match leer(catalogo_json, "el catálogo") {
+            Ok(c) => c,
+            Err(e) => return error(e),
+        }
+    };
+    a_json(&validar::revisar_pedidos(&pedidos, &catalogo))
 }
 
 #[wasm_bindgen]

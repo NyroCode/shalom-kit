@@ -87,6 +87,44 @@ pub fn numero(t: &str) -> f64 {
     limpio.parse().unwrap_or(0.0)
 }
 
+fn dice_que_si(t: &str) -> bool {
+    matches!(
+        clave(t).as_str(),
+        "si" | "pagado" | "pagada" | "pago" | "ok" | "x" | "completo" | "yes"
+    )
+}
+
+/// Lee el método de cobro escrito a mano ("pagado", "adelanto", "contraentrega", "cobro seguro").
+pub fn metodo_desde_texto(t: &str) -> Option<MetodoCobro> {
+    let t = clave(t);
+    if t.is_empty() {
+        None
+    } else if t.contains("seguro") {
+        Some(MetodoCobro::CobroSeguro)
+    } else if t.contains("contra") {
+        Some(MetodoCobro::ContraentregaTienda)
+    } else if t.contains("adelanto") || t.contains("saldo") {
+        Some(MetodoCobro::AdelantoYSaldo)
+    } else if t.starts_with("pagad") || t == "pago" || t == "pagocompleto" {
+        Some(MetodoCobro::Pagado)
+    } else {
+        None
+    }
+}
+
+/// Sin método escrito, se decide por lo que ya pagó el cliente.
+/// Adelanto 0 (o vacío) con total mayor a 0 nunca se toma como pagado: la tienda
+/// todavía tiene que cobrar antes de pasar la clave.
+pub fn metodo_por_adelanto(total: f64, adelanto: f64) -> MetodoCobro {
+    if total <= 0.0 || adelanto >= total {
+        MetodoCobro::Pagado
+    } else if adelanto > 0.0 {
+        MetodoCobro::AdelantoYSaldo
+    } else {
+        MetodoCobro::ContraentregaTienda
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorFila {
     pub fila: usize,
@@ -124,7 +162,13 @@ pub fn pedidos_desde_filas(filas: &[Fila], ahora: &str) -> Importacion {
             continue;
         }
         let total = numero(&tomar(f, &["total", "monto", "precio"]));
-        let adelanto = numero(&tomar(f, &["adelanto", "pagado", "abono"]));
+        let adelanto_txt = tomar(f, &["adelanto", "pagado", "abono"]);
+        // Una columna "pagado" puede traer "sí" en vez de un monto.
+        let adelanto = if dice_que_si(&adelanto_txt) {
+            total
+        } else {
+            numero(&adelanto_txt)
+        };
         let tipo_txt = tomar(f, &["tipo_documento", "tipodoc", "tipo doc"]);
         let tipo_documento = TipoDocumento::desde_texto(&tipo_txt).unwrap_or_else(|| {
             r.errores.push(ErrorFila {
@@ -148,34 +192,58 @@ pub fn pedidos_desde_filas(filas: &[Fila], ahora: &str) -> Importacion {
             })
         };
         let metodo_txt = tomar(f, &["metodo_cobro", "cobro"]);
-        let metodo_cobro = serde_json::from_value(serde_json::Value::String(metodo_txt.clone()))
-            .unwrap_or(if adelanto > 0.0 && adelanto < total {
-                MetodoCobro::AdelantoYSaldo
-            } else {
-                MetodoCobro::Pagado
-            });
+        let metodo_cobro = match metodo_desde_texto(&metodo_txt) {
+            Some(m) => m,
+            None => {
+                if !metodo_txt.is_empty() {
+                    r.errores.push(ErrorFila {
+                        fila: num_fila,
+                        campo: "metodo_cobro".into(),
+                        mensaje: format!(
+                            "Cobro \"{metodo_txt}\" desconocido: se decide por el adelanto."
+                        ),
+                    });
+                }
+                metodo_por_adelanto(total, adelanto)
+            }
+        };
         let opt = |s: String| (!s.is_empty()).then_some(s);
         let mut pagos = Vec::new();
-        if adelanto > 0.0 {
-            pagos.push(Pago {
-                monto: adelanto,
-                fecha: ahora.into(),
-                medio: MedioPago::Otro,
-                referencia: Some("adelanto importado".into()),
-            });
-        } else if metodo_cobro == MetodoCobro::Pagado && total > 0.0 {
+        if metodo_cobro == MetodoCobro::Pagado && total > 0.0 {
             pagos.push(Pago {
                 monto: total,
                 fecha: ahora.into(),
                 medio: MedioPago::Otro,
                 referencia: Some("pagado según la hoja".into()),
             });
+        } else if adelanto > 0.0 {
+            pagos.push(Pago {
+                monto: adelanto,
+                fecha: ahora.into(),
+                medio: MedioPago::Otro,
+                referencia: Some("adelanto importado".into()),
+            });
+        }
+        let mut documento = tomar(f, &["documento", "dni", "nrodoc", "nro documento", "ruc"]);
+        // Excel borra el 0 inicial de los DNI que empiezan en 0 (01234567 → 1234567).
+        if tipo_documento == TipoDocumento::Dni
+            && documento.len() == 7
+            && documento.bytes().all(|b| b.is_ascii_digit())
+        {
+            r.errores.push(ErrorFila {
+                fila: num_fila,
+                campo: "documento".into(),
+                mensaje: format!(
+                    "El DNI \"{documento}\" tenía 7 dígitos; se completó con un 0 adelante. Revísalo."
+                ),
+            });
+            documento.insert(0, '0');
         }
         r.pedidos.push(Pedido {
             codigo,
             destinatario: Destinatario {
                 tipo_documento,
-                documento: tomar(f, &["documento", "dni", "nrodoc", "nro documento", "ruc"]),
+                documento,
                 nombre: opt(tomar(f, &["nombre", "cliente", "destinatario"])),
                 celular: normalizar_celular(&tomar(
                     f,
@@ -225,14 +293,80 @@ mod pruebas {
             &leer_csv(include_str!("../../../datos/pedidos.ejemplo.csv")).unwrap(),
             "2026-12-19T08:00:00-05:00",
         );
-        assert!(r.errores.is_empty(), "{:?}", r.errores);
+        // Solo avisa del DNI al que Excel le borró el 0.
+        let campos: Vec<_> = r.errores.iter().map(|e| e.campo.as_str()).collect();
+        assert_eq!(campos, vec!["documento"], "{:?}", r.errores);
         assert_eq!(r.pedidos.len(), 3);
+        assert_eq!(r.pedidos[2].destinatario.documento, "04123456");
+        assert_eq!(r.pedidos[2].metodo_cobro, MetodoCobro::ContraentregaTienda);
         let a = &r.pedidos[0];
         assert_eq!(
             (a.codigo.as_str(), a.total, a.metodo_cobro, a.paquete),
             ("A1B2", 89.9, MetodoCobro::AdelantoYSaldo, TipoPaquete::S)
         );
         assert_eq!(r.pedidos[1].destinatario.celular, "912345678");
+    }
+
+    fn cobro(fila: &str) -> (MetodoCobro, f64) {
+        let f = leer_csv(&format!("codigo;total;adelanto;metodo_cobro\n{fila}\n")).unwrap();
+        let p = &pedidos_desde_filas(&f, "2026-12-19T08:00:00-05:00").pedidos[0];
+        (p.metodo_cobro, p.pagos.iter().map(|x| x.monto).sum())
+    }
+
+    #[test]
+    fn adelanto_cero_no_es_pagado() {
+        // Caso P02 de las pruebas con tiendas: total 120, adelanto 0, sin método.
+        assert_eq!(cobro("P02;120;0;"), (MetodoCobro::ContraentregaTienda, 0.0));
+        // Adelanto vacío: tampoco se da por pagado.
+        assert_eq!(cobro("P02;120;;"), (MetodoCobro::ContraentregaTienda, 0.0));
+        assert_eq!(cobro("P22;100;40;"), (MetodoCobro::AdelantoYSaldo, 40.0));
+        assert_eq!(cobro("P21;45;45;"), (MetodoCobro::Pagado, 45.0));
+        assert_eq!(cobro("X;45;sí;"), (MetodoCobro::Pagado, 45.0));
+        // Solo con la columna de cobro diciendo "pagado" se toma como pagado.
+        assert_eq!(cobro("X;45;0;Pagado"), (MetodoCobro::Pagado, 45.0));
+        assert_eq!(
+            cobro("X;45;0;cobro seguro"),
+            (MetodoCobro::CobroSeguro, 0.0)
+        );
+        assert_eq!(cobro("X;0;0;"), (MetodoCobro::Pagado, 0.0));
+    }
+
+    #[test]
+    fn adelanto_cero_pide_el_saldo_al_llegar() {
+        use crate::mensajes::{armar_mensaje, mensaje_para_estado, TipoMensaje};
+        let f =
+            leer_csv("codigo;documento;clave;total;adelanto\nP02;41234567;5830;120;0\n").unwrap();
+        let mut p = pedidos_desde_filas(&f, "2026-12-19T08:00:00-05:00")
+            .pedidos
+            .remove(0);
+        p.estado = EstadoEnvio::EnDestino;
+        assert_eq!(
+            mensaje_para_estado(&p),
+            Some(TipoMensaje::EnDestinoConSaldo)
+        );
+        let m = armar_mensaje(
+            &p,
+            TipoMensaje::EnDestino,
+            None,
+            &crate::Reglas::default(),
+            None,
+        );
+        assert!(
+            m.texto.contains("120.00") && !m.texto.contains("5830"),
+            "{}",
+            m.texto
+        );
+    }
+
+    #[test]
+    fn completa_el_cero_del_dni_igual_que_el_excel() {
+        let f = leer_csv("codigo;documento;tipo_documento\nP02;4123456;DNI\nP09;2012345;RUC\n")
+            .unwrap();
+        let r = pedidos_desde_filas(&f, "2026-12-19T08:00:00-05:00");
+        assert_eq!(r.pedidos[0].destinatario.documento, "04123456");
+        assert_eq!(r.pedidos[1].destinatario.documento, "2012345");
+        assert_eq!(r.errores.len(), 1);
+        assert!(r.errores[0].mensaje.contains("se completó con un 0"));
     }
 
     #[test]

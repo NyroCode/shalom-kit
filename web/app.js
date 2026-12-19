@@ -82,7 +82,7 @@ function usarCatalogo(texto) {
 
 // ---------- 2. pedidos ----------
 function revalidar() {
-  const problemas = json(kit.validar_pedidos(JSON.stringify(estado.pedidos)));
+  const problemas = json(kit.validar_pedidos(JSON.stringify(estado.pedidos), JSON.stringify(estado.catalogo)));
   for (const p of estado.pedidos) {
     if (p.estado === 'borrador' || p.estado === 'listo') p.estado = problemas[p.codigo] ? 'borrador' : 'listo';
   }
@@ -274,7 +274,7 @@ function conectar() {
   };
   $('#sugerir-claves').onclick = () => {
     let n = 0;
-    for (const p of estado.pedidos) if (!p.guia && (!p.clave || json(kit.validar_pedidos(JSON.stringify([p])))[p.codigo]?.some((x) => x.campo === 'clave'))) { p.clave = kit.sugerir_clave(p.destinatario.documento); n += 1; }
+    for (const p of estado.pedidos) if (!p.guia && (!p.clave || json(kit.validar_pedidos(JSON.stringify([p]), JSON.stringify(estado.catalogo)))[p.codigo]?.some((x) => x.campo === 'clave'))) { p.clave = kit.sugerir_clave(p.destinatario.documento); n += 1; }
     pintarPedidos();
     avisar(n ? `Puse clave a ${n} pedidos. Pásasela a cada cliente.` : 'Todos ya tenían una clave válida.');
   };

@@ -121,6 +121,19 @@ pub fn saldo_pendiente(pedido: &Pedido) -> f64 {
     redondear2((pedido.total - total_pagado(pedido)).max(0.0))
 }
 
+/// La tienda cobra el saldo antes de pasar la clave (con cobro seguro, cobra Shalom).
+pub fn cobra_la_tienda(pedido: &Pedido) -> bool {
+    matches!(
+        pedido.metodo_cobro,
+        MetodoCobro::AdelantoYSaldo | MetodoCobro::ContraentregaTienda
+    )
+}
+
+/// Falta cobrar algo antes de pasar la clave.
+pub fn debe_saldo(pedido: &Pedido) -> bool {
+    cobra_la_tienda(pedido) && saldo_pendiente(pedido) > 0.0
+}
+
 /// Qué hay que hacer hoy con un pedido.
 pub fn alertas_de(pedido: &Pedido, ahora: DateTime<FixedOffset>, r: &Reglas) -> Vec<Alerta> {
     let mut out = Vec::new();
@@ -194,7 +207,7 @@ pub fn alertas_de(pedido: &Pedido, ahora: DateTime<FixedOffset>, r: &Reglas) -> 
                     format!("Lleva {} días: a los {} Shalom puede darlo por abandonado. Decide si lo recoges.", dias.floor(), r.dias_abandono),
                 );
             }
-            if pedido.metodo_cobro == MetodoCobro::AdelantoYSaldo && saldo_pendiente(pedido) > 0.0 {
+            if debe_saldo(pedido) {
                 alerta(
                     TipoAlerta::SaldoPendiente,
                     Urgencia::Media,
@@ -407,5 +420,28 @@ mod pruebas {
         );
         assert_eq!(a.first().unwrap().urgencia, Urgencia::Alta);
         assert_eq!(a.last().unwrap().urgencia, Urgencia::Media);
+    }
+
+    #[test]
+    fn contraentrega_sin_pagos_avisa_el_saldo() {
+        let mut p = pedido("P02");
+        p.metodo_cobro = MetodoCobro::ContraentregaTienda;
+        p.total = 120.0;
+        p.pagos.clear();
+        p.estado = E::EnDestino;
+        p.eventos = vec![Evento {
+            estado: E::EnDestino,
+            fecha: "2026-12-19T09:00:00-05:00".into(),
+            fuente: FuenteEvento::Manual,
+            detalle: None,
+        }];
+        let ahora = parsear_fecha("2026-12-19T10:00:00-05:00").unwrap();
+        let a = alertas_de(&p, ahora, &Reglas::default());
+        assert!(
+            a.iter()
+                .any(|x| x.tipo == TipoAlerta::SaldoPendiente && x.mensaje.contains("120.00")),
+            "{a:?}"
+        );
+        assert!(debe_saldo(&p));
     }
 }

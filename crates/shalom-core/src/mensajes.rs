@@ -6,8 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::Reglas;
-use crate::plazos::saldo_pendiente;
-use crate::tipos::{Agencia, EstadoEnvio, MetodoCobro, Pedido};
+use crate::plazos::{debe_saldo, saldo_pendiente};
+use crate::tipos::{Agencia, EstadoEnvio, Pedido};
 use crate::validar::normalizar_celular;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,11 +78,7 @@ pub fn mensaje_para_estado(p: &Pedido) -> Option<TipoMensaje> {
     match p.estado {
         EstadoEnvio::GuiaCreada => Some(TipoMensaje::GuiaCreada),
         EstadoEnvio::EnOrigen | EstadoEnvio::EnTransito => Some(TipoMensaje::EnTransito),
-        EstadoEnvio::EnDestino
-            if p.metodo_cobro == MetodoCobro::AdelantoYSaldo && saldo_pendiente(p) > 0.0 =>
-        {
-            Some(TipoMensaje::EnDestinoConSaldo)
-        }
+        EstadoEnvio::EnDestino if debe_saldo(p) => Some(TipoMensaje::EnDestinoConSaldo),
         EstadoEnvio::EnDestino => Some(TipoMensaje::EnDestino),
         EstadoEnvio::Entregado => Some(TipoMensaje::Entregado),
         _ => None,
@@ -119,6 +115,13 @@ pub fn armar_mensaje(
     r: &Reglas,
     plantilla: Option<&str>,
 ) -> MensajeListo {
+    // Con saldo pendiente nunca se pasa la clave, aunque pidan el aviso de llegada a mano.
+    let debe = debe_saldo(p);
+    let tipo = if debe && tipo == TipoMensaje::EnDestino {
+        TipoMensaje::EnDestinoConSaldo
+    } else {
+        tipo
+    };
     let texto = rellenar(plantilla.unwrap_or(tipo.plantilla()), |k| match k {
         "nombre" => Some(
             p.destinatario
@@ -134,6 +137,7 @@ pub fn armar_mensaje(
         "agencia" => agencia
             .map(|a| a.nombre.clone())
             .or_else(|| p.agencia_destino_texto.clone()),
+        "clave" if debe => None,
         "clave" => p.clave.clone(),
         "horas_gratis" => Some(format!("{}", r.horas_gratis_en_agencia)),
         "saldo" => Some(format!("{:.2}", saldo_pendiente(p))),
@@ -164,7 +168,7 @@ pub fn armar_mensaje(
 mod pruebas {
     use super::*;
     use crate::prueba::pedido;
-    use crate::tipos::{MedioPago, Pago};
+    use crate::tipos::{MedioPago, MetodoCobro, Pago};
 
     fn agencia() -> Agencia {
         Agencia {
@@ -219,6 +223,48 @@ mod pruebas {
         );
         assert_eq!(m.tipo, TipoMensaje::EnDestinoConSaldo);
         assert!(m.texto.contains("S/ 60.00") && !m.texto.contains("9812"));
+    }
+
+    #[test]
+    fn aviso_de_llegada_pedido_a_mano_tampoco_pasa_la_clave() {
+        let mut p = pedido("P22");
+        p.estado = EstadoEnvio::EnDestino;
+        p.metodo_cobro = MetodoCobro::ContraentregaTienda;
+        p.total = 60.0;
+        p.pagos.clear();
+        let m = armar_mensaje(&p, TipoMensaje::EnDestino, None, &Reglas::default(), None);
+        assert_eq!(m.tipo, TipoMensaje::EnDestinoConSaldo);
+        assert!(m.texto.contains("S/ 60.00") && !m.texto.contains("9812"));
+        // Una plantilla propia con {clave} tampoco la recibe mientras haya saldo.
+        let m = armar_mensaje(
+            &p,
+            TipoMensaje::EnDestino,
+            None,
+            &Reglas::default(),
+            Some("Tu clave es {clave}"),
+        );
+        assert!(!m.texto.contains("9812") && m.faltan.contains(&"clave".to_string()));
+    }
+
+    #[test]
+    fn contraentrega_sin_pagos_cobra_antes_de_la_clave() {
+        let mut p = pedido("P02");
+        p.estado = EstadoEnvio::EnDestino;
+        p.metodo_cobro = MetodoCobro::ContraentregaTienda;
+        p.total = 120.0;
+        p.pagos.clear();
+        assert_eq!(
+            mensaje_para_estado(&p),
+            Some(TipoMensaje::EnDestinoConSaldo)
+        );
+        // Ya pagó todo: ahora sí va la clave.
+        p.pagos = vec![Pago {
+            monto: 120.0,
+            fecha: String::new(),
+            medio: MedioPago::Yape,
+            referencia: None,
+        }];
+        assert_eq!(mensaje_para_estado(&p), Some(TipoMensaje::EnDestino));
     }
 
     #[test]

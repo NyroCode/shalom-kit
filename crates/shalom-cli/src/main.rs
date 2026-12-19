@@ -129,15 +129,17 @@ fn validar_cmd(cli: &Cli, ruta: &Path) -> Result<ExitCode, String> {
     let catalogo = cargar_agencias(&cli.agencias).unwrap_or_default();
     let pedidos = cargar_pedidos(ruta, &catalogo)?;
     let mut malos = 0;
+    let revision = validar::revisar_pedidos(&pedidos, &catalogo);
+    let sin_problemas = Vec::new();
     for p in &pedidos {
-        let problemas = validar::validar_pedido(p);
+        let problemas = revision.get(&p.codigo).unwrap_or(&sin_problemas);
         if problemas.is_empty() {
             println!("✓ {}", p.codigo);
             continue;
         }
         malos += 1;
         println!("✗ {}", p.codigo);
-        for pr in &problemas {
+        for pr in problemas {
             println!("    - {}", pr.mensaje);
         }
         if let (None, Some(t)) = (&p.agencia_destino_id, &p.agencia_destino_texto) {

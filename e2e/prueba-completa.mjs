@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = mkdtempSync(join(tmpdir(), 'shalomkit-e2e-'));
-const PUERTO = 8765;
+const PUERTO = Number(process.env.PUERTO) || 8765;
 let fallas = 0;
 const ok = (cond, que) => { console.log(`${cond ? '✓' : '✗'} ${que}`); if (!cond) fallas += 1; };
 

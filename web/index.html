@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>shalom-kit · Envíos por Shalom sin enredos</title>
+  <meta name="description" content="Herramienta libre para tiendas que envían por Shalom: revisa tus pedidos, arma el Excel de carga masiva, controla los plazos y avisa por WhatsApp.">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header>
+    <h1>shalom-kit</h1>
+    <p>Tus envíos por Shalom, sin enredos. Todo se procesa en tu equipo: tus datos no se suben a ningún lado.</p>
+  </header>
+
+  <nav id="pasos" aria-label="Pasos">
+    <button data-paso="agencias">1. Agencias</button>
+    <button data-paso="pedidos">2. Pedidos</button>
+    <button data-paso="archivo">3. Archivo para Shalom</button>
+    <button data-paso="seguimiento">4. Seguimiento</button>
+    <button data-paso="cobros">5. Cobros</button>
+  </nav>
+
+  <main>
+    <section id="paso-agencias" class="paso">
+      <h2>Tu lista de agencias</h2>
+      <p>Sirve para elegir la agencia de cada pedido y escribirla igual que en Shalom Pro. Se guarda en este navegador.</p>
+      <div class="acciones">
+        <label class="boton">Cargar lista (JSON o CSV)<input type="file" id="archivo-agencias" accept=".json,.csv" hidden></label>
+        <button id="usar-ejemplo-agencias" class="secundario">Probar con agencias de ejemplo</button>
+      </div>
+      <p id="estado-agencias" class="nota"></p>
+      <details>
+        <summary>¿Cómo armo mi lista?</summary>
+        <p>Columnas: <code>id</code>, <code>nombre</code> (tal como sale en la lista de destinos de Shalom Pro), <code>departamento</code>, <code>provincia</code>, <code>distrito</code> y, si quieres buscar la más cercana, <code>lat</code> y <code>lng</code>. Con las agencias de tus clientes frecuentes basta. Detalle en <code>docs/agencias.md</code>.</p>
+      </details>
+    </section>
+
+    <section id="paso-pedidos" class="paso">
+      <h2>Tus pedidos</h2>
+      <p>Sube el Excel o CSV donde anotas tus pedidos. Reviso DNI, celular, agencia y clave antes de que llegues a Shalom.</p>
+      <div class="acciones">
+        <label class="boton">Subir pedidos (Excel o CSV)<input type="file" id="archivo-pedidos" accept=".xlsx,.xls,.ods,.csv" hidden></label>
+        <button id="descargar-formato" class="secundario">Descargar formato de pedidos</button>
+        <button id="usar-ejemplo-pedidos" class="secundario">Probar con pedidos de ejemplo</button>
+      </div>
+      <div id="avisos-pedidos"></div>
+      <div id="resumen-pedidos" class="resumen"></div>
+      <div class="acciones" id="acciones-pedidos" hidden>
+        <button id="sugerir-claves" class="secundario">Poner clave a los que no tienen</button>
+        <button id="borrar-pedidos" class="peligro">Borrar todos los pedidos</button>
+      </div>
+      <div class="tabla"><table id="tabla-pedidos"></table></div>
+      <datalist id="lista-agencias"></datalist>
+    </section>
+
+    <section id="paso-archivo" class="paso">
+      <h2>Archivo para Shalom Pro</h2>
+      <ol class="guia">
+        <li>En tu Shalom Pro entra a <b>Registro masivo</b> y descarga el formato oficial (.xlsx).</li>
+        <li>Súbelo aquí una vez; lo lleno con tus pedidos listos, de 50 en 50 como pide Shalom.</li>
+        <li>Sube cada archivo en Shalom Pro, revisa el precio y recién ahí pulsa <b>Registrar envíos</b>.</li>
+      </ol>
+      <div class="acciones">
+        <label class="boton">Subir formato oficial de Shalom<input type="file" id="archivo-plantilla" accept=".xlsx" hidden></label>
+        <label>Agencia de origen <input id="origen" list="lista-agencias" placeholder="Desde dónde envías"></label>
+      </div>
+      <p id="estado-plantilla" class="nota"></p>
+      <button id="armar-archivos">Armar archivos</button>
+      <div id="resultado-archivos"></div>
+    </section>
+
+    <section id="paso-seguimiento" class="paso">
+      <h2>Qué hacer hoy</h2>
+      <ul id="alertas" class="alertas"></ul>
+      <h2>Tus envíos</h2>
+      <p class="nota">Cuando Shalom te dé el ticket, anota el número de orden y el código. Cambia el estado cuando lo veas en la web de Shalom. El botón de WhatsApp abre el mensaje listo: tú decides si lo envías.</p>
+      <div class="tabla"><table id="tabla-seguimiento"></table></div>
+    </section>
+
+    <section id="paso-cobros" class="paso">
+      <h2>Cuadrar cobros</h2>
+      <p>Sube los movimientos de Yape, Plin o el banco (CSV o Excel con columnas <code>monto</code>, <code>fecha</code>, <code>de</code>, <code>nota</code>). Los cruzo con los saldos pendientes. Lo dudoso no lo adivino: te lo muestro.</p>
+      <label class="boton">Subir movimientos<input type="file" id="archivo-movimientos" accept=".csv,.xlsx,.xls" hidden></label>
+      <div id="resultado-cobros"></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="acciones">
+      <button id="exportar" class="secundario">Guardar copia de mis datos</button>
+      <label class="boton secundario">Cargar copia<input type="file" id="importar" accept=".json" hidden></label>
+    </div>
+    <p>shalom-kit <span id="version"></span> · Software libre (MIT) · No es una herramienta oficial de Shalom. Código en <a href="https://github.com/NyroCode/shalom-kit">GitHub</a>.</p>
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

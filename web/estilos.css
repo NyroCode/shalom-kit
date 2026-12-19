@@ -1,0 +1,44 @@
+/* Estilos simples, sin frameworks. Colores en variables para cambiarlos fácil. */
+:root {
+  --fondo: #ffffff; --texto: #1f2328; --suave: #59636e; --borde: #d0d7de;
+  --acento: #0b6bcb; --acento-texto: #ffffff; --ok: #1a7f37; --mal: #cf222e; --aviso: #9a6700;
+  --panel: #f6f8fa;
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fondo: #0d1117; --texto: #e6edf3; --suave: #9198a1; --borde: #30363d; --panel: #161b22; --acento: #4493f8; --ok: #3fb950; --mal: #f85149; --aviso: #d29922; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1100px; padding: 16px; background: var(--fondo); color: var(--texto); line-height: 1.45; }
+header h1 { margin: 0; font-size: 26px; }
+header p { margin: 4px 0 16px; color: var(--suave); }
+nav { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--borde); padding-bottom: 8px; margin-bottom: 16px; }
+nav button { background: none; color: var(--texto); border: 1px solid transparent; }
+nav button.activo { border-color: var(--borde); background: var(--panel); font-weight: 600; }
+.paso { display: none; }
+.paso.activo { display: block; }
+h2 { font-size: 19px; margin: 18px 0 8px; }
+button, .boton { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--acento); background: var(--acento); color: var(--acento-texto); cursor: pointer; display: inline-block; }
+.secundario { background: none; color: var(--acento); }
+.peligro { background: none; border-color: var(--mal); color: var(--mal); }
+button:disabled { opacity: .5; cursor: default; }
+.acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 6px; background: var(--fondo); color: var(--texto); }
+.nota { color: var(--suave); font-size: 14px; }
+.tabla { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+th { background: var(--panel); position: sticky; top: 0; }
+td input { width: 100%; min-width: 90px; }
+.ok { color: var(--ok); } .mal { color: var(--mal); } .aviso { color: var(--aviso); }
+.problemas { margin: 2px 0 0; padding-left: 16px; color: var(--mal); font-size: 13px; }
+.resumen { margin: 8px 0; font-weight: 600; }
+.caja { background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.alertas { list-style: none; padding: 0; }
+.alertas li { padding: 8px 10px; border-left: 4px solid var(--aviso); background: var(--panel); margin: 6px 0; border-radius: 4px; display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+.alertas li.alta { border-color: var(--mal); }
+.guia li { margin: 4px 0; }
+footer { margin-top: 32px; border-top: 1px solid var(--borde); padding-top: 10px; color: var(--suave); font-size: 13px; }
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo); padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+#toast.visible { opacity: 1; }

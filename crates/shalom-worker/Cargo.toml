@@ -1,0 +1,25 @@
+# Worker de Cloudflare en Rust. Va fuera del workspace porque solo compila a wasm32.
+# Construir y probar: ver crates/shalom-worker/README.md
+[package]
+name = "shalom-worker"
+description = "API de shalom-kit en Cloudflare Workers + D1, con revisión diaria de plazos."
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+shalom-core = { path = "../shalom-core" }
+worker = { version = "0.9", features = ["d1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+wasm-bindgen = "=0.2.130"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

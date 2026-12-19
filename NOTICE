@@ -8,7 +8,8 @@ Este proyecto incluye código adaptado de:
   Copyright (c) 2026 Finangher
   Licencia MIT
 
-  Usado en: src/conectores/rastreo-publico.ts
+  Usado en: crates/shalom-rastreo/src/lib.rs (la forma de leer el estado y esperar a que
+  Shalom lo pinte; reescrito en Rust)
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal

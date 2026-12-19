@@ -1,0 +1,8 @@
+{
+  "name": "shalom-kit-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Prueba de punta a punta del asistente web en un navegador real.",
+  "scripts": { "test": "node prueba-completa.mjs" },
+  "devDependencies": { "exceljs": "^4.4.0", "playwright-core": "^1.50.0" }
+}

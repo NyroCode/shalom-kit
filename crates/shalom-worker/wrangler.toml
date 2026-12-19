@@ -1,0 +1,32 @@
+# Worker de shalom-kit: sirve el asistente web (carpeta web/) y la API en /api/*.
+# Antes de desplegar (ver README.md de esta carpeta):
+#   1. npx wrangler d1 create shalom-kit   → copia el database_id abajo
+#   2. npx wrangler d1 execute shalom-kit --remote --file schema.sql
+#   3. npx wrangler secret put API_TOKEN
+name = "shalom-kit"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-01"
+
+[build]
+command = "worker-build --release"
+
+[assets]
+directory = "../../web"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shalom-kit"
+database_id = "REEMPLAZA_CON_TU_DATABASE_ID"
+
+# Revisión diaria de plazos a las 8:00 de Lima (13:00 UTC).
+[triggers]
+crons = ["0 13 * * *"]
+
+[vars]
+# Si pones una URL, el Worker manda ahí las alertas del día (por ejemplo a n8n
+# o a tu propio bot). Vacío = no manda nada.
+WEBHOOK_ALERTAS = ""
+
+# Para usar tu dominio, por ejemplo shalom.tudominio.com:
+# routes = [{ pattern = "shalom.tudominio.com", custom_domain = true }]

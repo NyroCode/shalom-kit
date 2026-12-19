@@ -37,10 +37,11 @@ Los pedidos tienen DNI, nombres y celulares. La página de rastreo de Shalom mue
 
 ## Plazos
 
-Los plazos de `src/core/config.ts` (48 h de almacén gratis, abandono a los 30 días, 24 h para dejar el paquete, 50 envíos por archivo) salen de terceros que citan los términos de Shalom y de pruebas publicadas en GitHub. Confírmalos con Shalom antes de prometérselos a un cliente.
+Los plazos de `crates/shalom-core/src/config.rs` (48 h de almacén gratis, abandono a los 30 días, 24 h para dejar el paquete, 50 envíos por archivo) salen de terceros que citan los términos de Shalom y de pruebas publicadas en GitHub. Confírmalos con Shalom antes de prometérselos a un cliente.
 
 ## Registro de cambios de Shalom
 
 | Fecha | Qué cambió | Efecto en el kit |
 |---|---|---|
 | 19/12/2026 | Primera versión del kit | Rastreo público sin probar contra una guía real (ver investigacion.md) |
+| 19/12/2026 | Versión 0.2 en Rust | Rastreo probado con Chrome real contra una página con la misma forma que la de Shalom, no contra Shalom |

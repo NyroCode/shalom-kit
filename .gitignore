@@ -1,9 +1,15 @@
-node_modules/
-dist/
+/target/
+crates/shalom-worker/target/
+crates/shalom-worker/build/
 .wrangler/
 .dev.vars
-*.xlsx
-!tests/fixtures/*.xlsx
+node_modules/
+web/pkg/
+web/datos/
 salida/
+*.xlsx
+!e2e/fixtures/*.xlsx
+
+# Notas internas que no van al repo público
 research/
 PROMPT-MISTI.md

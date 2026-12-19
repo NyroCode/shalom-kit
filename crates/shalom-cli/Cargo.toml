@@ -1,0 +1,20 @@
+[package]
+name = "shalom-cli"
+description = "Herramienta de terminal de shalom-kit."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "shalom-kit"
+path = "src/main.rs"
+
+[dependencies]
+shalom-core.workspace = true
+shalom-excel.workspace = true
+serde_json.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+clap = { version = "4", features = ["derive"] }
+shalom-rastreo = { path = "../shalom-rastreo" }
+tokio = { version = "1", features = ["rt-multi-thread"] }

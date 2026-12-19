@@ -20,7 +20,7 @@ JSON (lista de objetos) o CSV, con estas columnas. Se aceptan con o sin tildes y
 1. Abre la página pública de agencias de Shalom (https://shalom.com.pe/agencias) y copia las que uses: nombre, ciudad, dirección y, si la página muestra el mapa, las coordenadas. Con unas pocas decenas (las de tus clientes frecuentes) ya sirve.
 2. Para el **nombre**, usa exactamente el texto de la lista de destinos de la plantilla masiva de Shalom Pro. Si no coincide, Shalom rechaza la fila.
 3. Guárdalo como `datos/agencias.json` (o `.csv`) y pásalo con `--agencias`.
-4. En el Worker: `curl -X PUT .../api/agencias -H "Authorization: Bearer $TOKEN" --data @datos/agencias.json`.
+4. En el Worker: `curl -X PUT https://TU-DOMINIO/api/agencias -H "Authorization: Bearer $TOKEN" --data-binary @datos/agencias.json`.
 
 Si le pides a tu IA que lo arme desde la página pública, que lea solo la página y no use endpoints internos ni salte protecciones (ver [limites.md](limites.md)).
 

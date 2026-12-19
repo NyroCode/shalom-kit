@@ -1,0 +1,28 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Instalar wasm-bindgen
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probar todo
+        env:
+          CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
+        run: ./scripts/probar-todo.sh

@@ -1,0 +1,16 @@
+[package]
+name = "shalom-excel"
+description = "Leer hojas de pedidos (xlsx, xls, ods, csv) y rellenar la plantilla oficial de carga masiva de Shalom Pro."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+shalom-core.workspace = true
+serde.workspace = true
+calamine = "0.40"
+umya-spreadsheet = { version = "2.3", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+umya-spreadsheet = { version = "2.3", default-features = false, features = ["js"] }

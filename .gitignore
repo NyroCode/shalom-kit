@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.xlsx
+!tests/fixtures/*.xlsx
+salida/
+research/
+PROMPT-MISTI.md

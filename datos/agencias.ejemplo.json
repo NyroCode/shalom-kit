@@ -1,0 +1,7 @@
+[
+  { "id": "EJ-001", "nombre": "EJEMPLO Arequipa Cerro Colorado", "departamento": "Arequipa", "provincia": "Arequipa", "distrito": "Cerro Colorado", "direccion": "Dirección de ejemplo", "lat": -16.3784, "lng": -71.5578, "recibe": true },
+  { "id": "EJ-002", "nombre": "EJEMPLO Arequipa Zamácola", "departamento": "Arequipa", "provincia": "Arequipa", "distrito": "Cerro Colorado", "direccion": "Dirección de ejemplo", "lat": -16.3650, "lng": -71.5680, "recibe": true },
+  { "id": "EJ-003", "nombre": "EJEMPLO Arequipa Cayma", "departamento": "Arequipa", "provincia": "Arequipa", "distrito": "Cayma", "direccion": "Dirección de ejemplo", "lat": -16.3900, "lng": -71.5450, "recibe": true },
+  { "id": "EJ-004", "nombre": "EJEMPLO Lima Los Olivos", "departamento": "Lima", "provincia": "Lima", "distrito": "Los Olivos", "direccion": "Dirección de ejemplo", "lat": -11.9690, "lng": -77.0740, "recibe": true },
+  { "id": "EJ-005", "nombre": "EJEMPLO Cusco Wanchaq", "departamento": "Cusco", "provincia": "Cusco", "distrito": "Wanchaq", "direccion": "Dirección de ejemplo", "lat": -13.5260, "lng": -71.9640, "recibe": false }
+]

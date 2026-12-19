@@ -1,0 +1,21 @@
+# Configuración del Worker. Antes de desplegar:
+#   1. npx wrangler d1 create shalom-kit   → copia el database_id aquí abajo
+#   2. npm run db:migrar -- --remote
+#   3. npx wrangler secret put API_TOKEN --config src/worker/wrangler.toml
+name = "shalom-kit"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shalom-kit"
+database_id = "REEMPLAZA_CON_TU_DATABASE_ID"
+
+# Revisión diaria de plazos a las 8:00 de Lima (13:00 UTC).
+[triggers]
+crons = ["0 13 * * *"]
+
+[vars]
+# Si pones una URL, el Worker manda ahí las alertas del día (por ejemplo a n8n
+# o a tu propio bot). Vacío = no manda nada; las ves en el panel.
+WEBHOOK_ALERTAS = ""

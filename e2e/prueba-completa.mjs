@@ -76,15 +76,36 @@ try {
   await pagina.waitForSelector('#version:not(:empty)');
   ok(Date.now() - t0 < 5000, `la página y el WebAssembly cargan en ${Date.now() - t0} ms`);
 
+  // 0. Inicio: letras grandes, poco texto, un solo botón para empezar.
+  const inicio = await pagina.evaluate(() => ({
+    visible: document.querySelector('#paso-inicio').classList.contains('activo'),
+    letra: parseFloat(getComputedStyle(document.body).fontSize),
+    titulo: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize),
+    boton: document.querySelector('#empezar').getBoundingClientRect().height,
+    palabras: document.querySelector('#paso-inicio').innerText.split(/\s+/).length,
+    ia: document.querySelector('#con-ia').innerText,
+  }));
+  ok(inicio.visible, 'quien entra por primera vez ve la página de inicio');
+  ok(inicio.letra >= 19 && inicio.titulo >= 36, `letras grandes (texto ${inicio.letra}px, título ${inicio.titulo}px)`);
+  ok(inicio.boton >= 56, `botón de empezar grande (${inicio.boton}px de alto)`);
+  ok(inicio.palabras <= 120, `poco texto en el inicio (${inicio.palabras} palabras)`);
+  ok(inicio.ia.includes('Claude') && inicio.ia.includes('ChatGPT'), 'explica que se puede usar con Claude o ChatGPT');
+  await pagina.screenshot({ path: join(tmp, 'inicio.png'), fullPage: true });
+  await pagina.click('#empezar');
+  ok((await pagina.textContent('#progreso-texto')).startsWith('Paso 1 de 5'), 'la guía muestra "Paso 1 de 5"');
+
   // 1. Agencias
   await pagina.click('#usar-ejemplo-agencias');
   await pagina.waitForFunction(() => document.querySelector('#estado-agencias').textContent.includes('5 agencias'));
   ok(true, 'carga 5 agencias de ejemplo');
 
-  // 2. Pedidos desde Excel
-  await pagina.click('[data-paso=pedidos]');
+  // 2. Pedidos desde Excel: se llega con el botón Siguiente de la guía.
+  await pagina.click('#paso-agencias [data-ir=pedidos]');
+  ok((await pagina.textContent('#progreso-texto')).startsWith('Paso 2 de 5'), 'Siguiente lleva al paso 2 de 5');
+  console.log(`Capturas: ${tmp}`);
   await pagina.setInputFiles('#archivo-pedidos', rutaPedidos);
   await pagina.waitForSelector('#tabla-pedidos tr[data-codigo=E5F6]');
+  await pagina.screenshot({ path: join(tmp, 'pedidos.png'), fullPage: true });
   const resumen = await pagina.textContent('#resumen-pedidos');
   ok(resumen.includes('2 listos') && resumen.includes('1 por corregir'), `revisa los pedidos: "${resumen}"`);
   ok((await pagina.textContent('#avisos-pedidos')).includes('7 dígitos'), 'avisa que el DNI de 7 dígitos perdió su 0 en Excel');

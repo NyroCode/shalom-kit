@@ -60,6 +60,10 @@ shalom-kit clave 45679872
 
 Sirve el asistente web y una API con base de datos D1, con revisión diaria de plazos. Pasos en [crates/shalom-worker/README.md](crates/shalom-worker/README.md).
 
+### Con tu IA (Claude o ChatGPT)
+
+Tu copia en Cloudflare trae un servidor MCP en `/api/mcp` y una descripción OpenAPI para un GPT personalizado. Le pides "revisa mis pedidos de hoy" o "arma el WhatsApp del pedido A1B2" y responde con tus datos. Pasos en [docs/ia.md](docs/ia.md).
+
 ## Tu hoja de pedidos
 
 Columnas (con o sin tildes, mayúsculas o minúsculas, separadas por `,` o `;`, o en Excel):

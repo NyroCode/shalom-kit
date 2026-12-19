@@ -1,0 +1,94 @@
+openapi: 3.1.0
+info:
+  title: shalom-kit
+  description: Pedidos y envíos por Shalom (Perú) de tu tienda. Nunca pases la clave de recojo si el pedido tiene saldo por cobrar.
+  version: 0.2.0
+servers:
+  - url: https://shalom.tudominio.com
+components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+security:
+  - token: []
+paths:
+  /api/pedidos:
+    get:
+      operationId: listarPedidos
+      summary: Lista los pedidos (opcional por estado)
+      parameters:
+        - name: estado
+          in: query
+          required: false
+          schema: { type: string, enum: [borrador, listo, guia_creada, en_origen, en_transito, en_destino, entregado, retorno, anulado] }
+      responses: { "200": { description: Lista de pedidos } }
+  /api/pedidos/{codigo}:
+    get:
+      operationId: verPedido
+      summary: Un pedido con sus problemas
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Pedido }, "404": { description: No existe } }
+  /api/importar:
+    post:
+      operationId: agregarPedidos
+      summary: Agrega pedidos desde CSV (codigo;documento;nombre;celular;agencia;paquete;clave;total;adelanto;detalle). No sobrescribe.
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+      responses: { "200": { description: Cuántos se importaron y avisos } }
+  /api/alertas:
+    get:
+      operationId: pendientesDeHoy
+      summary: Lo que hay que hacer hoy con los envíos
+      responses: { "200": { description: Alertas del día } }
+  /api/pedidos/{codigo}/mensaje:
+    get:
+      operationId: mensajeWhatsapp
+      summary: Texto y enlace de WhatsApp para el pedido según su estado (no lo envía)
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Mensaje listo } }
+  /api/pedidos/{codigo}/estado:
+    post:
+      operationId: cambiarEstado
+      summary: Anota el nuevo estado del envío
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { type: string, enum: [guia_creada, en_origen, en_transito, en_destino, entregado, retorno, anulado] }
+      responses: { "200": { description: Pedido actualizado }, "409": { description: Ese cambio no se puede } }
+  /api/pedidos/{codigo}/pago:
+    post:
+      operationId: anotarPago
+      summary: Anota un pago ya recibido
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monto]
+              properties:
+                monto: { type: number }
+                medio: { type: string, enum: [yape, plin, transferencia, efectivo, otro] }
+      responses: { "200": { description: Pedido actualizado } }
+  /api/agencias:
+    get:
+      operationId: buscarAgencia
+      summary: Busca la agencia por texto
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+      responses: { "200": { description: Agencias que coinciden } }

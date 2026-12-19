@@ -35,6 +35,18 @@ r=$(api -X POST -d '{"movimientos":[{"id":"Y1","monto":59.9,"nota":"saldo PRUEBA
 r=$(api -X POST -d '{"monto":59.9,"medio":"yape","referencia":"Y1"}' "$BASE/api/pedidos/PRUEBA-1/pago"); ok "$(tiene '"medio":"yape"' "$r")" "registra el pago"
 r=$(api "$BASE/api/pedidos/PRUEBA-1/mensaje"); ok "$(tiene 'clave 9812' "$r")" "con el saldo pagado el mensaje incluye la clave"
 r=$(api -X POST "$BASE/api/pedidos/PRUEBA-1/avisado"); r=$(api "$BASE/api/alertas"); ok "$(tiene 'avisar_llegada' "$r" | grep -q 1; echo $?)" "tras avisar, ya no pide avisar"
+# MCP: lo mismo desde una IA (docs/ia.md).
+mcp() { api -X POST -H 'accept: application/json, text/event-stream' -d "$1" "$BASE/api/mcp"; }
+c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$BASE/api/mcp"); ok "$([ "$c" = 401 ]; echo $?)" "MCP sin token responde 401"
+r=$(mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"prueba","version":"1"}}}'); ok "$(tiene '"name":"shalom-kit"' "$r")" "MCP: initialize"
+c=$(api -o /dev/null -w '%{http_code}' -X POST -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$BASE/api/mcp"); ok "$([ "$c" = 202 ]; echo $?)" "MCP: una notificación responde 202"
+r=$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'); ok "$(tiene '"agregar_pedidos"' "$r")" "MCP: lista las herramientas"
+r=$(mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"agregar_pedidos","arguments":{"csv":"codigo;documento;celular;agencia_id;paquete;clave;total;adelanto\nPRUEBA-3;45678913;987654323;EJ-003;PAQUETE S;5830;120;0"}}}'); ok "$(tiene '"agregados":1' "$r")" "MCP: agrega un pedido desde CSV"
+r=$(mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"cambiar_estado","arguments":{"codigo":"PRUEBA-3","estado":"guia_creada"}}}')
+r=$(mcp '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cambiar_estado","arguments":{"codigo":"PRUEBA-3","estado":"en_destino"}}}'); ok "$(tiene 'en_destino' "$r")" "MCP: cambia el estado"
+r=$(mcp '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"mensaje_whatsapp","arguments":{"codigo":"PRUEBA-3"}}}'); ok "$( (tiene '120.00' "$r" | grep -q 0) && ! grep -q 5830 <<<"$r"; echo $?)" "MCP: con adelanto 0 el mensaje cobra y no pasa la clave"
+r=$(mcp '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"revisar_pedidos","arguments":{}}}'); ok "$(tiene 'PRUEBA-2' "$r")" "MCP: revisa los pedidos"
+r=$(mcp '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"no_existe","arguments":{}}}'); ok "$(tiene '"isError":true' "$r")" "MCP: herramienta desconocida da error claro"
 c=$(api -o /dev/null -w '%{http_code}' "$BASE/api/no-existe"); ok "$([ "$c" = 404 ]; echo $?)" "ruta desconocida responde 404"
 
 echo; [ $fallas = 0 ] && echo "Todo pasó." || echo "$fallas comprobación(es) fallaron."

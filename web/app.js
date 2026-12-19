@@ -58,12 +58,22 @@ const ESTADOS = {
   en_transito: 'En tránsito', en_destino: 'En la agencia', entregado: 'Entregado', retorno: 'Retorno', anulado: 'Anulado',
 };
 
-// ---------- navegación ----------
+// ---------- navegación: inicio y guía paso a paso ----------
+const PASOS = ['agencias', 'pedidos', 'archivo', 'seguimiento', 'cobros'];
+const NOMBRES = { agencias: 'Tus agencias', pedidos: 'Tus pedidos', archivo: 'El Excel para Shalom', seguimiento: 'Tus envíos', cobros: 'Tus cobros' };
 function irA(paso) {
+  if (paso !== 'inicio' && !PASOS.includes(paso)) paso = 'inicio';
   document.querySelectorAll('.paso').forEach((s) => s.classList.toggle('activo', s.id === `paso-${paso}`));
   document.querySelectorAll('#pasos button').forEach((b) => b.classList.toggle('activo', b.dataset.paso === paso));
+  const n = PASOS.indexOf(paso) + 1;
+  $('#guia-pasos').hidden = paso === 'inicio';
+  if (n) {
+    $('#progreso-texto').textContent = `Paso ${n} de ${PASOS.length} · ${NOMBRES[paso]}`;
+    $('#progreso-barra').style.width = `${(n / PASOS.length) * 100}%`;
+  }
   ({ agencias: pintarAgencias, pedidos: pintarPedidos, archivo: pintarArchivo, seguimiento: pintarSeguimiento, cobros: () => {} })[paso]?.();
   history.replaceState(null, '', `#${paso}`);
+  window.scrollTo(0, 0);
 }
 
 // ---------- 1. agencias ----------
@@ -97,6 +107,7 @@ function pintarPedidos() {
     ? `<span class="ok">${listos} listos</span> · <span class="${conProblemas ? 'mal' : ''}">${conProblemas} por corregir</span> · ${estado.pedidos.length} en total`
     : '';
   $('#acciones-pedidos').hidden = !estado.pedidos.length;
+  $('#ayuda-tabla').hidden = !conProblemas;
   if (!estado.pedidos.length) { $('#tabla-pedidos').innerHTML = ''; return; }
   $('#tabla-pedidos').innerHTML = `<tr><th>Pedido</th><th>Cliente</th><th>Documento</th><th>Celular</th><th>Agencia de destino</th><th>Clave</th><th>Estado</th></tr>` +
     estado.pedidos.map((p) => {
@@ -253,7 +264,8 @@ async function conciliar(archivo) {
 
 // ---------- eventos ----------
 function conectar() {
-  $('#pasos').onclick = (e) => { if (e.target.dataset.paso) irA(e.target.dataset.paso); };
+  $('#pasos').onclick = (e) => { const b = e.target.closest('[data-paso]'); if (b) irA(b.dataset.paso); };
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-ir]'); if (b) { e.preventDefault(); irA(b.dataset.ir); } });
 
   $('#archivo-agencias').onchange = async (e) => { const f = e.target.files[0]; if (f) await seguro(async () => usarCatalogo(await f.text())); e.target.value = ''; };
   $('#usar-ejemplo-agencias').onclick = () => seguro(async () => usarCatalogo(await (await fetch('datos/agencias.ejemplo.json')).text()));
@@ -333,4 +345,4 @@ await init();
 cargar();
 $('#version').textContent = kit.version();
 conectar();
-irA(location.hash.slice(1) || (estado.catalogo.length ? 'pedidos' : 'agencias'));
+irA(location.hash.slice(1) || (estado.pedidos.length ? 'seguimiento' : estado.catalogo.length ? 'pedidos' : 'inicio'));

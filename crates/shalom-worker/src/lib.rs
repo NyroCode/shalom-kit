@@ -14,6 +14,8 @@ use shalom_core::{
 };
 use worker::*;
 
+mod mcp;
+
 fn ahora() -> String {
     // Hora de Lima (UTC-5, sin horario de verano): así las fechas se leen como las ve la tienda.
     let ms = Date::now().as_millis() as i64;
@@ -321,6 +323,9 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             let Ok(c) = req.json::<Cuerpo>().await else { return error("Manda {\"movimientos\": [{\"id\", \"monto\", \"nota\"}]}.", 400) };
             Response::from_json(&cobros::conciliar(&listar_pedidos(&db(&ctx)?, None).await?, &c.movimientos))
         })
+        // Para conectar una IA (cliente MCP por HTTP). Ver docs/ia.md.
+        .post_async("/api/mcp", |req, ctx| async move { mcp::post(req, db(&ctx)?).await })
+        .get("/api/mcp", |_, _| error("Usa POST con JSON-RPC (cliente MCP).", 405))
         .or_else_any_method("/api/*ruta", |_, _| error("Ruta no encontrada.", 404))
         .run(req, env)
         .await

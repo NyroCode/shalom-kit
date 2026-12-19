@@ -1,44 +1,78 @@
-/* Estilos simples, sin frameworks. Colores en variables para cambiarlos fácil. */
+/* Pensado para gente que casi no usa la computadora: letras grandes, botones grandes, poco texto.
+   Colores y tamaños en variables para cambiarlos fácil. */
 :root {
-  --fondo: #ffffff; --texto: #1f2328; --suave: #59636e; --borde: #d0d7de;
-  --acento: #0b6bcb; --acento-texto: #ffffff; --ok: #1a7f37; --mal: #cf222e; --aviso: #9a6700;
-  --panel: #f6f8fa;
+  --fondo: #ffffff; --texto: #111418; --suave: #4a535c; --borde: #c4ccd4;
+  --acento: #0a5fb4; --acento-texto: #ffffff; --ok: #126b2e; --mal: #b3121f; --aviso: #7a5200;
+  --panel: #f2f5f8;
+  --letra: 21px;
   color-scheme: light dark;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --fondo: #0d1117; --texto: #e6edf3; --suave: #9198a1; --borde: #30363d; --panel: #161b22; --acento: #4493f8; --ok: #3fb950; --mal: #f85149; --aviso: #d29922; }
+  :root { --fondo: #0d1117; --texto: #f0f3f6; --suave: #a9b1ba; --borde: #3d444d; --panel: #161b22; --acento: #4b9bff; --acento-texto: #06101c; --ok: #4ac26b; --mal: #ff6b6b; --aviso: #e3b341; }
 }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 1100px; padding: 16px; background: var(--fondo); color: var(--texto); line-height: 1.45; }
-header h1 { margin: 0; font-size: 26px; }
-header p { margin: 4px 0 16px; color: var(--suave); }
-nav { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--borde); padding-bottom: 8px; margin-bottom: 16px; }
-nav button { background: none; color: var(--texto); border: 1px solid transparent; }
-nav button.activo { border-color: var(--borde); background: var(--panel); font-weight: 600; }
+html { font-size: var(--letra); }
+body { margin: 0 auto; max-width: 980px; padding: 18px; background: var(--fondo); color: var(--texto); line-height: 1.5; }
+header { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+.marca { font-size: 1.3rem; font-weight: 700; color: var(--texto); text-decoration: none; }
+h1 { font-size: 2.2rem; line-height: 1.15; margin: 18px 0 10px; }
+h2 { font-size: 1.6rem; line-height: 1.2; margin: 26px 0 10px; }
+h3 { font-size: 1.15rem; margin: 6px 0; }
+.grande { font-size: 1.15rem; margin: 6px 0 16px; }
+.nota { color: var(--suave); font-size: .9rem; }
+.estado { font-size: 1.05rem; font-weight: 600; color: var(--ok); }
 .paso { display: none; }
 .paso.activo { display: block; }
-h2 { font-size: 19px; margin: 18px 0 8px; }
-button, .boton { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--acento); background: var(--acento); color: var(--acento-texto); cursor: pointer; display: inline-block; }
+
+/* Botones grandes y fáciles de tocar */
+button, .boton { font: inherit; font-size: 1.05rem; font-weight: 600; min-height: 58px; padding: 12px 24px; border-radius: 14px; border: 2px solid var(--acento); background: var(--acento); color: var(--acento-texto); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+button:focus-visible, .boton:focus-within, a:focus-visible, input:focus-visible { outline: 4px solid var(--aviso); outline-offset: 2px; }
 .secundario { background: none; color: var(--acento); }
 .peligro { background: none; border-color: var(--mal); color: var(--mal); }
+.enorme { font-size: 1.4rem; min-height: 72px; padding: 14px 40px; margin: 8px 0 24px; }
 button:disabled { opacity: .5; cursor: default; }
-.acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
-input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 6px; background: var(--fondo); color: var(--texto); }
-.nota { color: var(--suave); font-size: 14px; }
+.acciones { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 14px 0; }
+.navegacion { display: flex; justify-content: space-between; gap: 12px; margin: 32px 0 8px; padding-top: 18px; border-top: 2px solid var(--borde); }
+
+/* Tarjetas de la página de inicio */
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 10px 0; }
+.tarjeta { background: var(--panel); border: 2px solid var(--borde); border-radius: 16px; padding: 16px 18px; }
+.tarjeta p { margin: 4px 0; }
+.icono { font-size: 2rem; }
+
+/* Guía paso a paso */
+.progreso-texto { font-size: 1.05rem; font-weight: 700; margin: 4px 0 6px; }
+.barra { height: 12px; background: var(--panel); border: 1px solid var(--borde); border-radius: 99px; overflow: hidden; }
+#progreso-barra { height: 100%; width: 20%; background: var(--acento); transition: width .25s; }
+nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+nav button { background: none; color: var(--texto); border: 2px solid var(--borde); min-height: 50px; padding: 8px 14px; font-size: .95rem; }
+nav button b { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--panel); }
+nav button.activo { border-color: var(--acento); color: var(--acento); }
+nav button.activo b { background: var(--acento); color: var(--acento-texto); }
+
+input, select { font: inherit; font-size: 1rem; min-height: 50px; padding: 8px 12px; border: 2px solid var(--borde); border-radius: 10px; background: var(--fondo); color: var(--texto); }
+.campo { display: flex; flex-direction: column; gap: 6px; font-weight: 600; margin: 12px 0; max-width: 520px; }
 .tabla { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
-th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: 10px; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
 th { background: var(--panel); position: sticky; top: 0; }
-td input { width: 100%; min-width: 90px; }
+td input { width: 100%; min-width: 110px; min-height: 44px; }
+td button { min-height: 46px; padding: 6px 12px; font-size: .9rem; }
 .ok { color: var(--ok); } .mal { color: var(--mal); } .aviso { color: var(--aviso); }
-.problemas { margin: 2px 0 0; padding-left: 16px; color: var(--mal); font-size: 13px; }
-.resumen { margin: 8px 0; font-weight: 600; }
-.caja { background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.problemas { margin: 4px 0 0; padding-left: 20px; color: var(--mal); font-size: .9rem; font-weight: 600; }
+.resumen { margin: 12px 0; font-size: 1.2rem; font-weight: 700; }
+.caja { background: var(--panel); border: 2px solid var(--borde); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
 .alertas { list-style: none; padding: 0; }
-.alertas li { padding: 8px 10px; border-left: 4px solid var(--aviso); background: var(--panel); margin: 6px 0; border-radius: 4px; display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+.alertas li { padding: 12px 14px; border-left: 6px solid var(--aviso); background: var(--panel); margin: 8px 0; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
 .alertas li.alta { border-color: var(--mal); }
-.guia li { margin: 4px 0; }
-footer { margin-top: 32px; border-top: 1px solid var(--borde); padding-top: 10px; color: var(--suave); font-size: 13px; }
-#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo); padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+.guia { font-size: 1.1rem; padding-left: 1.4em; }
+.guia li { margin: 10px 0; }
+details { margin: 14px 0; font-size: .95rem; }
+summary { cursor: pointer; font-weight: 600; color: var(--acento); min-height: 44px; display: flex; align-items: center; }
+code { font-size: .9em; background: var(--panel); padding: 1px 6px; border-radius: 6px; }
+a { color: var(--acento); }
+footer { margin-top: 40px; border-top: 2px solid var(--borde); padding-top: 12px; color: var(--suave); font-size: .85rem; }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo); padding: 14px 22px; border-radius: 12px; font-size: 1.05rem; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 92vw; }
 #toast.visible { opacity: 1; }
+@media (max-width: 600px) { :root { --letra: 19px; } h1 { font-size: 1.9rem; } .navegacion button { flex: 1; justify-content: center; } }

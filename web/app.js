@@ -302,7 +302,8 @@ function conectar() {
     estado.plantillaNombre = f.name;
     guardar(); pintarArchivo(); e.target.value = '';
   };
-  $('#origen').onchange = (e) => { estado.origen = e.target.value; guardar(); };
+  // Se guarda con cada tecla: así, si el formato termina de cargar mientras escribes, no se borra lo escrito.
+  $('#origen').oninput = $('#origen').onchange = (e) => { estado.origen = e.target.value; guardar(); };
   $('#armar-archivos').onclick = () => seguro(armarArchivos);
 
   $('#tabla-seguimiento').onclick = (e) => {

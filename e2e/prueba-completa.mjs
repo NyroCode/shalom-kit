@@ -126,12 +126,11 @@ try {
   // 3. Archivo para Shalom
   await pagina.click('[data-paso=archivo]');
   await pagina.setInputFiles('#archivo-plantilla', rutaPlantilla);
-  // Esperar a que termine de cargarse el formato: su handler es async y al
-  // acabar repinta el paso (reescribe #origen desde el estado). Si llenamos
-  // #origen antes de que acabe, ese repintado borra lo escrito.
-  await pagina.waitForFunction(() => document.querySelector('#estado-plantilla').textContent.includes('Formato cargado'));
+  // Como una persona apurada: escribe la agencia de origen mientras el formato aún carga.
+  // El formato, al terminar, repinta el paso; lo escrito no debe borrarse.
   await pagina.fill('#origen', 'EJEMPLO Arequipa Cayma');
-  await pagina.dispatchEvent('#origen', 'change');
+  await pagina.waitForFunction(() => document.querySelector('#estado-plantilla').textContent.includes('Formato cargado'));
+  ok((await pagina.inputValue('#origen')) === 'EJEMPLO Arequipa Cayma', 'no borra la agencia de origen si la escribes mientras carga el formato');
   await pagina.click('#armar-archivos');
   await pagina.waitForSelector('[data-descarga="0"]');
   const rutaCarga = await descargarCon(() => pagina.click('[data-descarga="0"]'));

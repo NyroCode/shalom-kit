@@ -109,20 +109,20 @@ function pintarPedidos() {
   $('#acciones-pedidos').hidden = !estado.pedidos.length;
   $('#ayuda-tabla').hidden = !conProblemas;
   if (!estado.pedidos.length) { $('#tabla-pedidos').innerHTML = ''; return; }
-  $('#tabla-pedidos').innerHTML = `<tr><th>Pedido</th><th>Cliente</th><th>Documento</th><th>Celular</th><th>Agencia de destino</th><th>Clave</th><th>Estado</th></tr>` +
+  $('#tabla-pedidos').innerHTML = `<thead><tr><th>Pedido</th><th>Cliente</th><th>Documento</th><th>Celular</th><th>Agencia de destino</th><th>Clave</th><th>Estado</th></tr></thead>` +
     estado.pedidos.map((p) => {
       const pr = problemas[p.codigo] || [];
       const bloqueado = !!p.guia;
       const sug = (estado.sugerencias[p.codigo] || []).map((s) => s.agencia.nombre);
       return `<tr data-codigo="${esc(p.codigo)}">
         <td><b>${esc(p.codigo)}</b><br><span class="nota">S/ ${Number(p.total).toFixed(2)}</span></td>
-        <td><input data-campo="nombre" value="${esc(p.destinatario.nombre)}" ${bloqueado ? 'disabled' : ''}></td>
-        <td><input data-campo="documento" value="${esc(p.destinatario.documento)}" ${bloqueado ? 'disabled' : ''}></td>
-        <td><input data-campo="celular" value="${esc(p.destinatario.celular)}" ${bloqueado ? 'disabled' : ''}></td>
-        <td><input data-campo="agencia" list="lista-agencias" value="${esc(nombreAgencia(p.agencia_destino_id))}" placeholder="${esc(p.agencia_destino_texto || 'Elige agencia')}" ${bloqueado ? 'disabled' : ''}>
+        <td data-e="Cliente"><input data-campo="nombre" value="${esc(p.destinatario.nombre)}" ${bloqueado ? 'disabled' : ''}></td>
+        <td data-e="Documento"><input data-campo="documento" value="${esc(p.destinatario.documento)}" ${bloqueado ? 'disabled' : ''}></td>
+        <td data-e="Celular"><input data-campo="celular" inputmode="tel" value="${esc(p.destinatario.celular)}" ${bloqueado ? 'disabled' : ''}></td>
+        <td data-e="Agencia de destino"><input data-campo="agencia" list="lista-agencias" value="${esc(nombreAgencia(p.agencia_destino_id))}" placeholder="${esc(p.agencia_destino_texto || 'Elige agencia')}" ${bloqueado ? 'disabled' : ''}>
             ${!p.agencia_destino_id && sug.length ? `<div class="nota">¿Quisiste decir: ${sug.map((n) => `<a href="#" data-sugerencia="${esc(n)}">${esc(n)}</a>`).join(', ')}?</div>` : ''}</td>
-        <td><input data-campo="clave" value="${esc(p.clave)}" maxlength="4" inputmode="numeric" ${bloqueado ? 'disabled' : ''}></td>
-        <td class="${pr.length ? 'mal' : 'ok'}">${esc(ESTADOS[p.estado] || p.estado)}${pr.length ? `<ul class="problemas">${pr.map((x) => `<li>${esc(x.mensaje)}</li>`).join('')}</ul>` : ''}</td>
+        <td data-e="Clave"><input data-campo="clave" value="${esc(p.clave)}" maxlength="4" inputmode="numeric" ${bloqueado ? 'disabled' : ''}></td>
+        <td data-e="Estado" class="${pr.length ? 'mal' : 'ok'}">${esc(ESTADOS[p.estado] || p.estado)}${pr.length ? `<ul class="problemas">${pr.map((x) => `<li>${esc(x.mensaje)}</li>`).join('')}</ul>` : ''}</td>
       </tr>`;
     }).join('');
   guardar();
@@ -206,15 +206,15 @@ function pintarSeguimiento() {
     : '<li>Nada pendiente por hoy.</li>';
   const enCurso = estado.pedidos.filter((p) => !['borrador', 'anulado'].includes(p.estado));
   $('#tabla-seguimiento').innerHTML = enCurso.length
-    ? `<tr><th>Pedido</th><th>Agencia</th><th>Guía (N° de orden y código)</th><th>Estado</th><th>Cliente</th></tr>` +
+    ? `<thead><tr><th>Pedido</th><th>Agencia</th><th>Guía (N° de orden y código)</th><th>Estado</th><th>Cliente</th></tr></thead>` +
       enCurso.map((p) => {
         const siguientes = json(kit.siguientes_estados(p.estado));
         const saldo = kit.saldo(JSON.stringify(p));
         return `<tr data-codigo="${esc(p.codigo)}">
           <td><b>${esc(p.codigo)}</b><br><span class="nota">${esc(p.destinatario.nombre || p.destinatario.documento)}</span>${saldo > 0 ? `<br><span class="aviso">Saldo S/ ${saldo.toFixed(2)}</span>` : ''}</td>
-          <td>${esc(nombreAgencia(p.agencia_destino_id))}</td>
-          <td>${p.guia ? `${esc(p.guia.numero)} · ${esc(p.guia.codigo)}` : `<input data-guia="numero" placeholder="N° de orden" inputmode="numeric"> <input data-guia="codigo" placeholder="Código" maxlength="4"> <button data-guardar-guia>Guardar</button>`}</td>
-          <td>${esc(ESTADOS[p.estado])}${siguientes.length && p.guia ? `<br><select data-estado><option value="">Cambiar a…</option>${siguientes.filter((s) => !['borrador', 'listo', 'guia_creada'].includes(s)).map((s) => `<option value="${s}">${esc(ESTADOS[s])}</option>`).join('')}</select>` : ''}</td>
+          <td data-e="Agencia">${esc(nombreAgencia(p.agencia_destino_id))}</td>
+          <td data-e="Guía (N° de orden y código)">${p.guia ? `${esc(p.guia.numero)} · ${esc(p.guia.codigo)}` : `<input data-guia="numero" placeholder="N° de orden" inputmode="numeric"> <input data-guia="codigo" placeholder="Código" maxlength="4"> <button data-guardar-guia>Guardar</button>`}</td>
+          <td data-e="Estado">${esc(ESTADOS[p.estado])}${siguientes.length && p.guia ? `<br><select data-estado><option value="">Cambiar a…</option>${siguientes.filter((s) => !['borrador', 'listo', 'guia_creada'].includes(s)).map((s) => `<option value="${s}">${esc(ESTADOS[s])}</option>`).join('')}</select>` : ''}</td>
           <td><button class="secundario" data-whatsapp="${esc(p.codigo)}">WhatsApp</button></td>
         </tr>`;
       }).join('')

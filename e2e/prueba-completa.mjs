@@ -4,17 +4,22 @@
 //
 // Uso:  cd e2e && npm install && CHROMIUM=/ruta/a/chrome npm test
 // (sin CHROMIUM usa el Chrome/Chromium que tenga instalado Playwright).
+// Opcional: BASE=https://shalom.tudominio.com prueba una copia ya publicada en vez de web/,
+// y VISTA=celular la abre como un teléfono (Pixel 7, pantalla táctil).
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
-import { chromium } from 'playwright-core';
+import { chromium, devices } from 'playwright-core';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = mkdtempSync(join(tmpdir(), 'shalomkit-e2e-'));
 const PUERTO = Number(process.env.PUERTO) || 8765;
+const BASE = (process.env.BASE || `http://127.0.0.1:${PUERTO}`).replace(/\/$/, '');
+const CELULAR = process.env.VISTA === 'celular';
+console.log(`Probando ${BASE} en ${CELULAR ? 'celular (Pixel 7)' : 'computadora'}`);
 let fallas = 0;
 const ok = (cond, que) => { console.log(`${cond ? '✓' : '✗'} ${que}`); if (!cond) fallas += 1; };
 
@@ -51,11 +56,16 @@ writeFileSync(muchos, 'codigo;documento;celular;agencia_id;paquete;clave;total;d
   Array.from({ length: 120 }, (_, i) => `M${i};${40000000 + (i === 1 ? 0 : i)};987654321;EJ-001;PAQUETE S;9812;50;item ${i === 1 ? 0 : i}`).join('\n')); // M0 y M1: el mismo pedido dos veces
 
 // ---------- servidor estático ----------
-const servidor = spawn('python3', ['-m', 'http.server', String(PUERTO), '--bind', '127.0.0.1'], { cwd: join(raiz, 'web'), stdio: 'ignore' });
-await new Promise((r) => setTimeout(r, 800));
+const servidor = process.env.BASE ? null : spawn('python3', ['-m', 'http.server', String(PUERTO), '--bind', '127.0.0.1'], { cwd: join(raiz, 'web'), stdio: 'ignore' });
+if (servidor) await new Promise((r) => setTimeout(r, 800));
 
 const navegador = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--no-sandbox'] });
-const contexto = await navegador.newContext({ acceptDownloads: true });
+const contexto = await navegador.newContext({ ...(CELULAR ? devices['Pixel 7'] : {}), acceptDownloads: true });
+// En celular la página no debe moverse de lado: lo ancho (tablas) se desliza dentro de su caja.
+const sinDesborde = async (donde) => {
+  const d = await pagina.evaluate(() => ({ ancho: document.documentElement.scrollWidth, pantalla: window.innerWidth }));
+  ok(d.ancho <= d.pantalla + 1, `${donde}: la página cabe a lo ancho (${d.ancho}px de ${d.pantalla}px)`);
+};
 // WhatsApp no se abre de verdad: solo comprobamos el enlace que arma la página.
 await contexto.route('https://wa.me/**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'whatsapp' }));
 const pagina = await contexto.newPage();
@@ -72,7 +82,7 @@ async function descargarCon(accion) {
 
 try {
   const t0 = Date.now();
-  await pagina.goto(`http://127.0.0.1:${PUERTO}/`);
+  await pagina.goto(`${BASE}/`);
   await pagina.waitForSelector('#version:not(:empty)');
   ok(Date.now() - t0 < 5000, `la página y el WebAssembly cargan en ${Date.now() - t0} ms`);
 
@@ -91,6 +101,7 @@ try {
   ok(inicio.palabras <= 120, `poco texto en el inicio (${inicio.palabras} palabras)`);
   ok(inicio.ia.includes('Claude') && inicio.ia.includes('ChatGPT'), 'explica que se puede usar con Claude o ChatGPT');
   await pagina.screenshot({ path: join(tmp, 'inicio.png'), fullPage: true });
+  await sinDesborde('inicio');
   await pagina.click('#empezar');
   ok((await pagina.textContent('#progreso-texto')).startsWith('Paso 1 de 5'), 'la guía muestra "Paso 1 de 5"');
 
@@ -106,6 +117,7 @@ try {
   await pagina.setInputFiles('#archivo-pedidos', rutaPedidos);
   await pagina.waitForSelector('#tabla-pedidos tr[data-codigo=E5F6]');
   await pagina.screenshot({ path: join(tmp, 'pedidos.png'), fullPage: true });
+  await sinDesborde('pedidos');
   const resumen = await pagina.textContent('#resumen-pedidos');
   ok(resumen.includes('2 listos') && resumen.includes('1 por corregir'), `revisa los pedidos: "${resumen}"`);
   ok((await pagina.textContent('#avisos-pedidos')).includes('7 dígitos'), 'avisa que el DNI de 7 dígitos perdió su 0 en Excel');
@@ -133,6 +145,7 @@ try {
   ok((await pagina.inputValue('#origen')) === 'EJEMPLO Arequipa Cayma', 'no borra la agencia de origen si la escribes mientras carga el formato');
   await pagina.click('#armar-archivos');
   await pagina.waitForSelector('[data-descarga="0"]');
+  await sinDesborde('archivo para Shalom');
   const rutaCarga = await descargarCon(() => pagina.click('[data-descarga="0"]'));
   const libro = new ExcelJS.Workbook();
   await libro.xlsx.readFile(rutaCarga);
@@ -151,6 +164,7 @@ try {
   await pagina.click('#tabla-seguimiento tr[data-codigo=A1B2] [data-guardar-guia]');
   await pagina.waitForFunction(() => document.querySelector('#tabla-seguimiento tr[data-codigo=A1B2]').textContent.includes('104167642 · 9DPK'));
   ok(true, 'guarda el número de orden y el código de la guía');
+  await sinDesborde('seguimiento');
   await pagina.selectOption('#tabla-seguimiento tr[data-codigo=A1B2] [data-estado]', 'en_destino');
   await pagina.waitForFunction(() => document.querySelector('#alertas').textContent.includes('avisa al cliente'));
   ok((await pagina.textContent('#alertas')).includes('Falta cobrar S/ 59.90'), 'avisa de la llegada y del saldo pendiente');
@@ -166,6 +180,7 @@ try {
   await pagina.click('[data-paso=cobros]');
   await pagina.setInputFiles('#archivo-movimientos', rutaMovs);
   await pagina.waitForSelector('#aplicar-cobros');
+  await sinDesborde('cobros');
   ok((await pagina.textContent('#resultado-cobros')).includes('Y1 → A1B2'), 'cruza el yapeo con el pedido por el código en la nota');
   await pagina.click('#aplicar-cobros');
   await pagina.click('[data-paso=seguimiento]');
@@ -204,7 +219,7 @@ try {
   console.error(`Captura del error: ${join(tmp, 'error.png')}`);
 } finally {
   await navegador.close();
-  servidor.kill();
+  servidor?.kill();
 }
 console.log(fallas ? `\n${fallas} comprobación(es) fallaron.` : '\nTodo pasó.');
 process.exit(fallas ? 1 : 0);

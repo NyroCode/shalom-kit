@@ -58,6 +58,18 @@ table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: 10
 th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
 th { background: var(--panel); position: sticky; top: 0; }
 td input { width: 100%; min-width: 110px; min-height: 44px; }
+/* Pedidos y envíos: cada pedido es una tarjeta. Sus campos se acomodan en cuadrícula según el ancho,
+   así nunca se corta un nombre ni una agencia, y en el celular no hay que deslizar de lado. */
+.tabla thead { display: none; }
+.tabla table, .tabla tbody { display: block; }
+.tabla tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: 4px 14px; border: 2px solid var(--borde); border-radius: 14px; padding: 8px 14px 10px; margin: 12px 0; }
+.tabla td { display: block; border: 0; padding: 4px 0; min-width: 0; }
+.tabla td:first-child, .tabla td[data-e=Estado] { grid-column: 1 / -1; }
+.tabla td[data-e=Cliente], .tabla td[data-e^=Agencia], .tabla td[data-e^=Guía] { grid-column: span 2; }
+.tabla td[data-e]::before { content: attr(data-e); display: block; font-size: .85rem; font-weight: 600; color: var(--suave); margin-bottom: 2px; }
+.tabla td input:not([data-guia]) { min-width: 0; width: 100%; }
+.tabla td [data-guia] { width: calc(50% - 6px); min-width: 0; margin-bottom: 8px; }
+.tabla td button[data-whatsapp] { width: 100%; justify-content: center; }
 td button { min-height: 46px; padding: 6px 12px; font-size: .9rem; }
 .ok { color: var(--ok); } .mal { color: var(--mal); } .aviso { color: var(--aviso); }
 .problemas { margin: 4px 0 0; padding-left: 20px; color: var(--mal); font-size: .9rem; font-weight: 600; }
@@ -75,4 +87,10 @@ a { color: var(--acento); }
 footer { margin-top: 40px; border-top: 2px solid var(--borde); padding-top: 12px; color: var(--suave); font-size: .85rem; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo); padding: 14px 22px; border-radius: 12px; font-size: 1.05rem; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 92vw; }
 #toast.visible { opacity: 1; }
-@media (max-width: 600px) { :root { --letra: 19px; } h1 { font-size: 1.9rem; } .navegacion button { flex: 1; justify-content: center; } }
+@media (max-width: 600px) {
+  :root { --letra: 19px; } h1 { font-size: 1.9rem; } .navegacion button { flex: 1; justify-content: center; }
+  .tabla tr { grid-template-columns: 1fr; padding: 8px 12px 10px; }
+  .tabla td input { font-size: .9rem; padding: 8px 10px; }
+  .tabla td[data-e] { grid-column: auto; }
+  .tabla td select, .tabla td button { width: 100%; justify-content: center; }
+}

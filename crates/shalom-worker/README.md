@@ -16,7 +16,11 @@ npx wrangler secret put API_TOKEN                  # una clave larga; la pide la
 npx wrangler deploy
 ```
 
-Para usar tu dominio, descomenta `routes` en `wrangler.toml` (por ejemplo `shalom.tudominio.com`). El dominio debe estar en la misma cuenta de Cloudflare.
+Para usar tu dominio, descomenta `routes` en `wrangler.toml` (por ejemplo `shalom.tudominio.com`) sin moverla de su lugar: debe quedar antes de cualquier `[sección]`. El dominio debe estar en la misma cuenta de Cloudflare.
+
+Si tu dominio ya tiene una ruta comodín (`*.tudominio.com/*`) que manda los subdominios a otro Worker, esa ruta gana sobre el dominio de shalom-kit. Crea en la zona una ruta `shalom.tudominio.com/*` **sin Worker**: así ese nombre sale del comodín y no tocas tu otra app.
+
+Si `worker-build` se queda dando vueltas en el paso de `wasm-opt`, cambia el build a `worker-build --release --no-opt`.
 
 ## Probar en tu computadora
 

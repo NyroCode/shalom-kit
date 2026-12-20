@@ -7,6 +7,11 @@ name = "shalom-kit"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-12-01"
 
+# Tu dominio, por ejemplo shalom.tudominio.com. Va aquí arriba, antes de cualquier
+# [sección]: si lo pones debajo de [vars], wrangler lo toma como una variable y no
+# asigna el dominio.
+# routes = [{ pattern = "shalom.tudominio.com", custom_domain = true }]
+
 [build]
 command = "worker-build --release"
 
@@ -27,6 +32,3 @@ crons = ["0 13 * * *"]
 # Si pones una URL, el Worker manda ahí las alertas del día (por ejemplo a n8n
 # o a tu propio bot). Vacío = no manda nada.
 WEBHOOK_ALERTAS = ""
-
-# Para usar tu dominio, por ejemplo shalom.tudominio.com:
-# routes = [{ pattern = "shalom.tudominio.com", custom_domain = true }]

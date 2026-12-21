@@ -60,6 +60,10 @@ shalom-kit clave 45679872
 
 Sirve el asistente web y una API con base de datos D1, con revisión diaria de plazos. Pasos en [crates/shalom-worker/README.md](crates/shalom-worker/README.md).
 
+### Más funciones de la API
+
+Webhook firmado en cada cambio de estado, rótulo en PDF, agencias por departamento, provincia y distrito, tarifas de referencia, consulta de DNI con tu propio token y rastreo de hasta 50 guías desde la terminal. Ninguna entra a tu cuenta de Shalom Pro. Detalle en [crates/shalom-worker/README.md](crates/shalom-worker/README.md#funciones-extra).
+
 ### Con tu IA (Claude o ChatGPT)
 
 Tu copia en Cloudflare trae un servidor MCP en `/api/mcp` y una descripción OpenAPI para un GPT personalizado. Le pides "revisa mis pedidos de hoy" o "arma el WhatsApp del pedido A1B2" y responde con tus datos. Pasos en [docs/ia.md](docs/ia.md).

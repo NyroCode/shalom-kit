@@ -225,10 +225,79 @@ pub fn catalogo_desde_texto(texto: &str) -> Result<Vec<Agencia>, String> {
     Ok(catalogo_desde_filas(&filas))
 }
 
+/// Departamentos, provincias y distritos que tienen agencias en el catálogo.
+/// `{departamento: {provincia: [distritos]}}`, ordenado.
+pub fn ubigeo(
+    catalogo: &[Agencia],
+) -> std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<String>>> {
+    let mut out: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    > = Default::default();
+    for a in catalogo.iter().filter(|a| a.recibe != Some(false)) {
+        if a.departamento.trim().is_empty() {
+            continue;
+        }
+        out.entry(a.departamento.trim().to_string())
+            .or_default()
+            .entry(a.provincia.trim().to_string())
+            .or_default()
+            .insert(a.distrito.trim().to_string());
+    }
+    out.into_iter()
+        .map(|(d, provs)| {
+            (
+                d,
+                provs
+                    .into_iter()
+                    .map(|(p, dists)| (p, dists.into_iter().filter(|x| !x.is_empty()).collect()))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// Agencias que reciben envíos en un lugar. Lo que venga vacío no filtra.
+/// Compara sin tildes ni mayúsculas.
+pub fn agencias_en<'a>(
+    catalogo: &'a [Agencia],
+    departamento: &str,
+    provincia: &str,
+    distrito: &str,
+) -> Vec<&'a Agencia> {
+    let igual = |a: &str, b: &str| {
+        b.trim().is_empty() || normalizar_texto_simple(a) == normalizar_texto_simple(b)
+    };
+    let mut v: Vec<&Agencia> = catalogo
+        .iter()
+        .filter(|a| a.recibe != Some(false))
+        .filter(|a| {
+            igual(&a.departamento, departamento)
+                && igual(&a.provincia, provincia)
+                && igual(&a.distrito, distrito)
+        })
+        .collect();
+    v.sort_by(|a, b| a.nombre.cmp(&b.nombre));
+    v
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use crate::prueba::catalogo;
+
+    #[test]
+    fn arma_el_ubigeo_y_filtra_por_lugar() {
+        let cat = catalogo();
+        let u = ubigeo(&cat);
+        // EJ-005 (Cusco) no recibe envíos: no aparece.
+        assert!(!u.contains_key("Cusco"));
+        assert_eq!(u["Arequipa"]["Arequipa"], vec!["Cayma", "Cerro Colorado"]);
+        let cc = agencias_en(&cat, "AREQUIPA", "", "cerro colorado");
+        assert_eq!(cc.len(), 2);
+        assert_eq!(agencias_en(&cat, "Lima", "", "").len(), 1);
+        assert_eq!(agencias_en(&cat, "Cusco", "", "").len(), 0);
+    }
 
     #[test]
     fn normaliza_texto_del_cliente() {

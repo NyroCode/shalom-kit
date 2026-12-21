@@ -14,6 +14,7 @@ use shalom_core::{
 };
 use worker::*;
 
+mod extras;
 mod mcp;
 
 fn ahora() -> String {
@@ -220,6 +221,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             match plazos::registrar_estado(&p, Evento { estado: c.estado, fecha: c.fecha.unwrap_or_else(ahora), fuente: FuenteEvento::Manual, detalle: c.detalle }) {
                 Ok(nuevo) => {
                     guardar_pedido(&d, &nuevo).await?;
+                    extras::avisar_cambio(&d, p.estado, &nuevo).await;
                     Response::from_json(&nuevo)
                 }
                 Err(e) => error(&e, 409),
@@ -237,6 +239,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             match plazos::registrar_estado(&p, Evento { estado: EstadoEnvio::GuiaCreada, fecha: ahora(), fuente: FuenteEvento::Manual, detalle: None }) {
                 Ok(nuevo) => {
                     guardar_pedido(&d, &nuevo).await?;
+                    extras::avisar_cambio(&d, p.estado, &nuevo).await;
                     Response::from_json(&nuevo)
                 }
                 Err(e) => error(&e, 409),
@@ -310,6 +313,9 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             if let (Some(lat), Some(lng)) = (q("lat").and_then(|v| v.parse().ok()), q("lng").and_then(|v| v.parse().ok())) {
                 return Response::from_json(&agencias::agencias_cercanas(&cat, lat, lng, 5));
             }
+            if let Some(r) = extras::filtrar_por_lugar(&cat, &url) {
+                return r;
+            }
             match q("q") {
                 Some(t) => Response::from_json(&agencias::buscar_agencias(&cat, &t, 5)),
                 None => Response::from_json(&cat),
@@ -323,8 +329,30 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             let Ok(c) = req.json::<Cuerpo>().await else { return error("Manda {\"movimientos\": [{\"id\", \"monto\", \"nota\"}]}.", 400) };
             Response::from_json(&cobros::conciliar(&listar_pedidos(&db(&ctx)?, None).await?, &c.movimientos))
         })
+        .get_async("/api/agencias/ubigeo", |_, ctx| async move { extras::ubigeo(db(&ctx)?).await })
+        .get_async("/api/pedidos/:codigo/rotulo", |req, ctx| async move {
+            let d = db(&ctx)?;
+            let Some(p) = leer_pedido(&d, &codigo(&ctx)).await? else { return error("No existe ese pedido.", 404) };
+            extras::rotulo_pdf(req, d, p).await
+        })
+        .put_async("/api/webhooks", |req, ctx| async move { extras::put_webhook(req, db(&ctx)?).await })
+        .get_async("/api/webhooks", |_, ctx| async move { extras::get_webhook(db(&ctx)?).await })
+        .delete_async("/api/webhooks", |_, ctx| async move { extras::delete_webhook(db(&ctx)?).await })
+        .get_async("/api/webhooks/entregas", |_, ctx| async move { extras::entregas(db(&ctx)?).await })
+        .post_async("/api/webhooks/prueba", |_, ctx| async move { extras::probar_webhook(db(&ctx)?).await })
+        .put_async("/api/tarifas", |req, ctx| async move { extras::put_tarifas(req, db(&ctx)?).await })
+        .get_async("/api/tarifas", |_, ctx| async move { extras::get_tarifas(db(&ctx)?).await })
+        .delete_async("/api/tarifas", |_, ctx| async move {
+            db(&ctx)?.prepare("DELETE FROM ajustes WHERE clave = 'tarifas'").run().await?;
+            Response::from_json(&serde_json::json!({ "borrado": true }))
+        })
+        .get_async("/api/cotizar", |req, ctx| async move { extras::cotizar(req, db(&ctx)?).await })
+        .get_async("/api/dni/:dni", |_, ctx| async move {
+            let n = ctx.param("dni").cloned().unwrap_or_default();
+            extras::dni_http(&ctx.env, &n).await
+        })
         // Para conectar una IA (cliente MCP por HTTP). Ver docs/ia.md.
-        .post_async("/api/mcp", |req, ctx| async move { mcp::post(req, db(&ctx)?).await })
+        .post_async("/api/mcp", |req, ctx| async move { mcp::post(req, db(&ctx)?, &ctx.env).await })
         .get("/api/mcp", |_, _| error("Usa POST con JSON-RPC (cliente MCP).", 405))
         .or_else_any_method("/api/*ruta", |_, _| error("Ruta no encontrada.", 404))
         .run(req, env)

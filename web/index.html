@@ -57,6 +57,29 @@
         <summary>¿Cómo armo mi lista?</summary>
         <p>Un Excel guardado como CSV con estas columnas: <code>id</code>, <code>nombre</code> (igual que en Shalom Pro), <code>departamento</code>, <code>provincia</code>, <code>distrito</code>. Basta con las agencias donde mandas siempre.</p>
       </details>
+      <div id="por-lugar" hidden>
+        <h3>Buscar agencia por lugar</h3>
+        <div class="acciones">
+          <label class="campo">Departamento<select id="lugar-departamento"></select></label>
+          <label class="campo">Provincia<select id="lugar-provincia"></select></label>
+          <label class="campo">Distrito<select id="lugar-distrito"></select></label>
+        </div>
+        <ul id="agencias-lugar" class="lista-simple"></ul>
+      </div>
+      <details id="cotizador">
+        <summary>¿Cuánto cuesta el envío? (precio de referencia)</summary>
+        <p class="nota">Usa tu tabla de precios. La de ejemplo trae precios inventados, no de Shalom.</p>
+        <div class="acciones">
+          <label class="boton secundario">📂 Cargar mis precios<input type="file" id="archivo-tarifas" accept=".json" hidden></label>
+          <button id="usar-ejemplo-tarifas" class="secundario">Usar precios de ejemplo</button>
+        </div>
+        <div class="acciones">
+          <label class="campo">Paquete<select id="cot-paquete"><option>SOBRE</option><option>PAQUETE XXS</option><option>PAQUETE XS</option><option selected>PAQUETE S</option><option>PAQUETE M</option><option>PAQUETE L</option></select></label>
+          <label class="campo">Desde<select id="cot-origen"></select></label>
+          <label class="campo">Hasta<select id="cot-destino"></select></label>
+        </div>
+        <p id="cot-resultado" class="estado"></p>
+      </details>
       <div class="navegacion"><button class="secundario" data-ir="inicio">← Atrás</button><button data-ir="pedidos">Siguiente →</button></div>
     </section>
 

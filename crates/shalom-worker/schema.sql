@@ -16,3 +16,20 @@ CREATE TABLE IF NOT EXISTS agencias (
   id TEXT PRIMARY KEY,
   datos TEXT NOT NULL
 );
+
+-- Ajustes de la tienda: webhook (url y secreto) y tabla de tarifas, como JSON.
+CREATE TABLE IF NOT EXISTS ajustes (
+  clave TEXT PRIMARY KEY,
+  valor TEXT NOT NULL
+);
+
+-- Registro de cada aviso enviado al webhook (se guardan los últimos).
+CREATE TABLE IF NOT EXISTS entregas_webhook (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id_evento TEXT NOT NULL,
+  fecha TEXT NOT NULL,
+  url TEXT NOT NULL,
+  estado_http INTEGER,
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS entregas_fecha ON entregas_webhook(fecha);

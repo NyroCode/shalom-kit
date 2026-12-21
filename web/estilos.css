@@ -94,3 +94,6 @@ footer { margin-top: 40px; border-top: 2px solid var(--borde); padding-top: 12px
   .tabla td[data-e] { grid-column: auto; }
   .tabla td select, .tabla td button { width: 100%; justify-content: center; }
 }
+.lista-simple { list-style: none; padding: 0; }
+.lista-simple li { padding: 10px 12px; border-bottom: 1px solid var(--borde); }
+h3 { font-size: 1.2rem; margin: 22px 0 6px; }

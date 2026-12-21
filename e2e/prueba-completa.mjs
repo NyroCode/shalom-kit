@@ -110,6 +110,21 @@ try {
   await pagina.waitForFunction(() => document.querySelector('#estado-agencias').textContent.includes('5 agencias'));
   ok(true, 'carga 5 agencias de ejemplo');
 
+  // Buscar agencia por lugar y precio de referencia.
+  await pagina.selectOption('#lugar-departamento', 'Arequipa');
+  await pagina.selectOption('#lugar-provincia', 'Arequipa');
+  await pagina.selectOption('#lugar-distrito', 'Cerro Colorado');
+  const lugar = await pagina.textContent('#agencias-lugar');
+  ok(lugar.includes('Zamácola') && lugar.includes('Cerro Colorado') && !lugar.includes('Cayma'), 'filtra agencias por departamento, provincia y distrito');
+  ok(!(await pagina.innerHTML('#lugar-departamento')).includes('Cusco'), 'no ofrece lugares donde ninguna agencia recibe envíos');
+  await pagina.click('#cotizador summary');
+  await pagina.click('#usar-ejemplo-tarifas');
+  await pagina.selectOption('#cot-origen', 'EJ-003');
+  await pagina.selectOption('#cot-destino', 'EJ-004');
+  await pagina.waitForFunction(() => document.querySelector('#cot-resultado').textContent.includes('S/'));
+  const cot = await pagina.textContent('#cot-resultado');
+  ok(cot.includes('S/ 22.00') && cot.includes('EJEMPLO'), `precio de referencia con aviso de ejemplo: "${cot}"`);
+
   // 2. Pedidos desde Excel: se llega con el botón Siguiente de la guía.
   await pagina.click('#paso-agencias [data-ir=pedidos]');
   ok((await pagina.textContent('#progreso-texto')).startsWith('Paso 2 de 5'), 'Siguiente lleva al paso 2 de 5');
@@ -164,6 +179,9 @@ try {
   await pagina.click('#tabla-seguimiento tr[data-codigo=A1B2] [data-guardar-guia]');
   await pagina.waitForFunction(() => document.querySelector('#tabla-seguimiento tr[data-codigo=A1B2]').textContent.includes('104167642 · 9DPK'));
   ok(true, 'guarda el número de orden y el código de la guía');
+  const rutaRotulo = await descargarCon(() => pagina.click('#tabla-seguimiento tr[data-codigo=A1B2] [data-rotulo]'));
+  const rotulo = readFileSync(rutaRotulo, 'latin1');
+  ok(rotulo.startsWith('%PDF') && rotulo.includes('104167642') && !rotulo.includes('9812'), 'baja el rótulo en PDF con la guía y sin la clave');
   await sinDesborde('seguimiento');
   await pagina.selectOption('#tabla-seguimiento tr[data-codigo=A1B2] [data-estado]', 'en_destino');
   await pagina.waitForFunction(() => document.querySelector('#alertas').textContent.includes('avisa al cliente'));

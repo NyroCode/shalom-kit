@@ -16,7 +16,9 @@ use shalom_core::{
 };
 use worker::*;
 
-use crate::{ahora, catalogo, guardar_pedido, leer_pedido, listar_pedidos, recalcular_listo};
+use crate::{
+    ahora, catalogo, extras, guardar_pedido, leer_pedido, listar_pedidos, recalcular_listo,
+};
 
 pub const VERSION_PROTOCOLO: &str = "2025-06-18";
 
@@ -54,6 +56,26 @@ fn herramientas() -> Value {
             "inputSchema": obj(json!({ "texto": { "type": "string" } }), &["texto"])
         },
         {
+            "name": "agencias_en_lugar",
+            "description": "Lista las agencias que reciben envíos en un departamento, provincia o distrito. Sin datos, devuelve los lugares que hay en el catálogo.",
+            "inputSchema": obj(json!({ "departamento": { "type": "string" }, "provincia": { "type": "string" }, "distrito": { "type": "string" } }), &[])
+        },
+        {
+            "name": "cotizar",
+            "description": "Precio de referencia de un envío según la tabla de tarifas de la tienda (no es el precio de Shalom). Usa ids de agencia del catálogo.",
+            "inputSchema": obj(json!({ "paquete": { "type": "string", "description": "SOBRE, PAQUETE XXS, XS, S, M o L" }, "origen": { "type": "string" }, "destino": { "type": "string" } }), &["paquete", "origen", "destino"])
+        },
+        {
+            "name": "consultar_dni",
+            "description": "Nombre de una persona por su DNI, con el servicio y token que configuró la tienda. Si no está configurado, lo dice.",
+            "inputSchema": obj(json!({ "dni": { "type": "string" } }), &["dni"])
+        },
+        {
+            "name": "rotulo",
+            "description": "Dirección del rótulo en PDF de un pedido (sin la clave de recojo). Se descarga con el mismo token.",
+            "inputSchema": obj(json!({ "codigo": { "type": "string" } }), &["codigo"])
+        },
+        {
             "name": "cambiar_estado",
             "description": "Anota el nuevo estado de un envío (en_transito, en_destino, entregado, retorno, anulado).",
             "inputSchema": obj(json!({ "codigo": { "type": "string" }, "estado": { "type": "string" } }), &["codigo", "estado"])
@@ -78,7 +100,7 @@ fn arg<'a>(a: &'a Value, k: &str) -> &'a str {
     a.get(k).and_then(Value::as_str).unwrap_or("").trim()
 }
 
-async fn llamar(db: &D1Database, nombre: &str, a: &Value) -> Result<Value> {
+async fn llamar(db: &D1Database, env: &Env, nombre: &str, a: &Value) -> Result<Value> {
     Ok(match nombre {
         "revisar_pedidos" => {
             let estado = Some(arg(a, "estado")).filter(|s| !s.is_empty());
@@ -162,6 +184,7 @@ async fn llamar(db: &D1Database, nombre: &str, a: &Value) -> Result<Value> {
             match plazos::registrar_estado(&p, ev) {
                 Ok(nuevo) => {
                     guardar_pedido(db, &nuevo).await?;
+                    extras::avisar_cambio(db, p.estado, &nuevo).await;
                     texto(json!({ "codigo": nuevo.codigo, "estado": nuevo.estado }))
                 }
                 Err(e) => fallo(&e),
@@ -186,6 +209,37 @@ async fn llamar(db: &D1Database, nombre: &str, a: &Value) -> Result<Value> {
             guardar_pedido(db, &p).await?;
             texto(json!({ "codigo": p.codigo, "saldo_por_cobrar": plazos::saldo_pendiente(&p) }))
         }
+        "agencias_en_lugar" => {
+            let cat = catalogo(db).await?;
+            let (d, p, di) = (
+                arg(a, "departamento"),
+                arg(a, "provincia"),
+                arg(a, "distrito"),
+            );
+            if d.is_empty() && p.is_empty() && di.is_empty() {
+                texto(json!(agencias::ubigeo(&cat)))
+            } else {
+                texto(json!(agencias::agencias_en(&cat, d, p, di)))
+            }
+        }
+        "cotizar" => {
+            match extras::cotizar_en(db, arg(a, "paquete"), arg(a, "origen"), arg(a, "destino"))
+                .await?
+            {
+                Ok(v) => texto(v),
+                Err(m) => fallo(&m),
+            }
+        }
+        "consultar_dni" => match extras::consultar_dni(env, arg(a, "dni")).await {
+            Ok(v) => texto(v),
+            Err((m, _)) => fallo(&m),
+        },
+        "rotulo" => match leer_pedido(db, arg(a, "codigo")).await? {
+            Some(p) => texto(
+                json!({ "ruta": format!("/api/pedidos/{}/rotulo", p.codigo), "nota": "Ábrelo con la misma cabecera de token. Agrega ?origen=<tu agencia> si quieres que salga." }),
+            ),
+            None => fallo("No existe ese pedido."),
+        },
         _ => fallo("Herramienta desconocida."),
     })
 }
@@ -199,7 +253,7 @@ fn error_rpc(id: Value, codigo: i64, mensaje: &str) -> Value {
 }
 
 /// Atiende un mensaje JSON-RPC. `None` = era una notificación (no lleva respuesta).
-pub async fn atender(db: &D1Database, m: &Value) -> Result<Option<Value>> {
+pub async fn atender(db: &D1Database, env: &Env, m: &Value) -> Result<Option<Value>> {
     let Some(id) = m.get("id").cloned() else {
         return Ok(None);
     };
@@ -220,14 +274,14 @@ pub async fn atender(db: &D1Database, m: &Value) -> Result<Option<Value>> {
         "tools/call" => {
             let nombre = params.get("name").and_then(Value::as_str).unwrap_or("");
             let a = params.get("arguments").cloned().unwrap_or(json!({}));
-            respuesta(id, llamar(db, nombre, &a).await?)
+            respuesta(id, llamar(db, env, nombre, &a).await?)
         }
         _ => error_rpc(id, -32601, "Método no soportado."),
     }))
 }
 
 /// POST /api/mcp: un mensaje o una lista de mensajes JSON-RPC.
-pub async fn post(mut req: Request, db: D1Database) -> Result<Response> {
+pub async fn post(mut req: Request, db: D1Database, env: &Env) -> Result<Response> {
     let Ok(cuerpo) = req.json::<Value>().await else {
         return Ok(
             Response::from_json(&error_rpc(Value::Null, -32700, "JSON inválido."))?
@@ -240,7 +294,7 @@ pub async fn post(mut req: Request, db: D1Database) -> Result<Response> {
         otro => vec![otro.clone()],
     };
     for m in &lista {
-        if let Some(r) = atender(&db, m).await? {
+        if let Some(r) = atender(&db, env, m).await? {
             salida.push(r);
         }
     }

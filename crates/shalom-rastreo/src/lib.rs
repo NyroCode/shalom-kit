@@ -296,9 +296,168 @@ async fn rastrear_con_navegador(
     resultado
 }
 
+/// Máximo de guías por lote, igual que los archivos de carga masiva.
+pub const MAX_LOTE: usize = 50;
+
+/// Lee guías de un CSV con columnas `numero` (u `orden`) y `codigo`. Máximo 50.
+pub fn guias_desde_csv(texto: &str) -> Result<Vec<(String, String)>, String> {
+    let filas = shalom_core::csv::leer_csv(texto)?;
+    let clave = |k: &str| shalom_core::agencias::normalizar_texto_simple(k).replace(' ', "_");
+    let mut out = Vec::new();
+    for (i, f) in filas.iter().enumerate() {
+        let campo = |nombres: &[&str]| {
+            f.iter()
+                .find(|(k, v)| nombres.contains(&clave(k).as_str()) && !v.trim().is_empty())
+                .map(|(_, v)| v.trim().to_string())
+        };
+        let numero = campo(&[
+            "numero",
+            "numero_orden",
+            "numero_de_orden",
+            "orden",
+            "nro_orden",
+            "guia",
+        ]);
+        let codigo = campo(&[
+            "codigo",
+            "codigo_ticket",
+            "codigo_del_ticket",
+            "codigo_guia",
+        ]);
+        match (numero, codigo) {
+            (Some(n), Some(c)) => out.push((n, c)),
+            _ => {
+                return Err(format!(
+                    "Fila {}: falta el número de orden o el código.",
+                    i + 2
+                ))
+            }
+        }
+    }
+    if out.len() > MAX_LOTE {
+        return Err(format!(
+            "Son {} guías: el máximo por lote es {MAX_LOTE}. Pártelo en varios archivos.",
+            out.len()
+        ));
+    }
+    Ok(out)
+}
+
+/// Rastrea varias guías una tras otra. Si Shalom bloquea (captcha o login), para ahí:
+/// seguir insistiendo solo empeora el bloqueo. Las que no se intentaron quedan como `Bloqueado`.
+pub async fn rastrear_lote(
+    guias: &[(String, String)],
+    op: &Opciones,
+) -> Vec<(String, String, ResultadoRastreo)> {
+    let mut out = Vec::new();
+    let mut bloqueado = false;
+    for (numero, codigo) in guias.iter().take(MAX_LOTE) {
+        let r = if bloqueado {
+            ResultadoRastreo {
+                ok: false,
+                estado: None,
+                estado_shalom: None,
+                desde: None,
+                aviso: None,
+                error: Some(ErrorRastreo::Bloqueado),
+                mensaje: Some("No se intentó: Shalom bloqueó una guía anterior.".into()),
+                consultado_en: ahora(),
+            }
+        } else {
+            rastrear(numero, codigo, op).await
+        };
+        bloqueado |= r.error == Some(ErrorRastreo::Bloqueado);
+        out.push((numero.clone(), codigo.clone(), r));
+    }
+    out
+}
+
+/// Qué pedidos cambian de estado según el rastreo: `(codigo_pedido, estado_nuevo)`.
+/// Solo cambios que el ciclo de vida permite (no retrocede ni salta imposibles).
+pub fn cambios_por_rastreo(
+    pedidos: &[shalom_core::Pedido],
+    resultados: &[(String, String, ResultadoRastreo)],
+) -> Vec<(String, EstadoEnvio)> {
+    let mut out = Vec::new();
+    for (numero, _, r) in resultados {
+        let Some(nuevo) = r.estado else { continue };
+        if let Some(p) = pedidos
+            .iter()
+            .find(|p| p.guia.as_ref().is_some_and(|g| &g.numero == numero))
+        {
+            if p.estado != nuevo && shalom_core::plazos::puede_pasar(p.estado, nuevo) {
+                out.push((p.codigo.clone(), nuevo));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn lee_guias_de_un_csv_y_respeta_el_maximo() {
+        let g =
+            guias_desde_csv("Número de orden;Código\n104167642;9DPK\n104167643;AB12\n").unwrap();
+        assert_eq!(
+            g,
+            vec![
+                ("104167642".into(), "9DPK".into()),
+                ("104167643".into(), "AB12".into())
+            ]
+        );
+        assert!(guias_desde_csv("numero,codigo\n1,\n")
+            .unwrap_err()
+            .contains("Fila 2"));
+        let muchas: String = std::iter::once("numero,codigo".to_string())
+            .chain((0..51).map(|i| format!("{},{}", 100000000 + i, "AB12")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(guias_desde_csv(&muchas).unwrap_err().contains("máximo"));
+    }
+
+    #[test]
+    fn solo_aplica_cambios_posibles() {
+        let base = |codigo: &str, numero: &str, estado: EstadoEnvio| {
+            let mut p: shalom_core::Pedido = serde_json::from_value(serde_json::json!({
+                "codigo": codigo, "destinatario": {"documento": "45678912", "celular": "987654321"},
+                "total": 0.0, "estado": "guia_creada", "creado_en": ""
+            }))
+            .unwrap();
+            p.guia = Some(shalom_core::Guia {
+                numero: numero.into(),
+                codigo: "AB12".into(),
+            });
+            p.estado = estado;
+            p
+        };
+        let pedidos = vec![
+            base("P1", "1", EstadoEnvio::EnTransito),
+            base("P2", "2", EstadoEnvio::Entregado),
+            base("P3", "3", EstadoEnvio::EnDestino),
+        ];
+        let r = |e: Option<EstadoEnvio>| ResultadoRastreo {
+            ok: e.is_some(),
+            estado: e,
+            estado_shalom: None,
+            desde: None,
+            aviso: None,
+            error: None,
+            mensaje: None,
+            consultado_en: String::new(),
+        };
+        let res = vec![
+            ("1".into(), "AB12".into(), r(Some(EstadoEnvio::EnDestino))),
+            ("2".into(), "AB12".into(), r(Some(EstadoEnvio::EnTransito))), // no retrocede
+            ("3".into(), "AB12".into(), r(Some(EstadoEnvio::EnDestino))),  // sin cambio
+        ];
+        assert_eq!(
+            cambios_por_rastreo(&pedidos, &res),
+            vec![("P1".to_string(), EstadoEnvio::EnDestino)]
+        );
+    }
 
     fn l(titulo: &str, detalle: &str, desde: &str) -> Lectura {
         Lectura {

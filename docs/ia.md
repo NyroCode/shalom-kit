@@ -45,6 +45,10 @@ cabecera `Authorization: Bearer TU_API_TOKEN`.
 | `buscar_agencia` | La agencia por lo que escribió el cliente. |
 | `cambiar_estado` | Anota en qué va el envío. |
 | `anotar_pago` | Anota un yapeo o pago ya recibido. |
+| `agencias_en_lugar` | Agencias que reciben envíos en un departamento, provincia o distrito. |
+| `cotizar` | Precio de referencia según tu tabla de tarifas (no es el precio de Shalom). |
+| `consultar_dni` | Nombre por DNI con el servicio y token que configuraste. |
+| `rotulo` | Dirección del rótulo en PDF de un pedido (sin la clave). |
 
 La IA **no** entra a Shalom Pro, no registra envíos y no paga nada: eso lo haces tú.
 

@@ -9,7 +9,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use shalom_core::{
-    agencias, cobros, csv, lotes, mensajes, plazos, validar, Agencia, Pedido, Reglas,
+    agencias, cobros, csv, lotes, mensajes, plazos, rotulo, tarifas, validar, Agencia, Pedido,
+    Reglas, TipoPaquete,
 };
 
 #[derive(Parser)]
@@ -69,6 +70,46 @@ enum Comando {
         /// Abrir Chrome con ventana para ver qué pasa.
         #[arg(long)]
         con_ventana: bool,
+    },
+    /// Rastrea hasta 50 guías de un CSV (columnas numero y codigo). Con --api, anota los
+    /// cambios de estado en tu API (que avisa a tu webhook). Para si Shalom pide captcha.
+    RastrearLote {
+        guias: PathBuf,
+        /// Tu API de shalom-kit, por ejemplo https://shalom.tudominio.com (o variable SHALOM_API).
+        #[arg(long, env = "SHALOM_API")]
+        api: Option<String>,
+        /// Token de tu API (o variable SHALOM_TOKEN).
+        #[arg(long, env = "SHALOM_TOKEN", hide_env_values = true)]
+        token: Option<String>,
+        #[arg(long)]
+        con_ventana: bool,
+    },
+    /// Rótulo en PDF de un pedido (sin la clave de recojo). Escribe el PDF en --salida.
+    Rotulo {
+        pedidos: PathBuf,
+        codigo: String,
+        #[arg(long, default_value = "rotulo.pdf")]
+        salida: PathBuf,
+        /// Agencia desde donde envías.
+        #[arg(long)]
+        origen: Option<String>,
+    },
+    /// Precio de referencia según tu tabla de tarifas (no es el precio de Shalom).
+    Cotizar {
+        /// SOBRE, "PAQUETE S", "PAQUETE M"...
+        paquete: String,
+        /// Id de la agencia de origen.
+        origen: String,
+        /// Id de la agencia de destino.
+        destino: String,
+        #[arg(long, default_value = "datos/tarifas.json")]
+        tarifas: PathBuf,
+    },
+    /// Agencias por lugar. Sin argumentos lista los departamentos, provincias y distritos.
+    Lugar {
+        departamento: Option<String>,
+        provincia: Option<String>,
+        distrito: Option<String>,
     },
     /// Sugiere una clave de recojo válida para un documento.
     Clave { documento: String },
@@ -381,11 +422,153 @@ fn run(cli: &Cli) -> Result<ExitCode, String> {
                 Some(_) => ExitCode::from(4),
             })
         }
+        Comando::RastrearLote {
+            guias,
+            api,
+            token,
+            con_ventana,
+        } => rastrear_lote_cmd(guias, api.as_deref(), token.as_deref(), *con_ventana),
+        Comando::Rotulo {
+            pedidos,
+            codigo,
+            salida,
+            origen,
+        } => {
+            let catalogo = cargar_agencias(&cli.agencias).unwrap_or_default();
+            let ps = cargar_pedidos(pedidos, &catalogo)?;
+            let p = ps
+                .iter()
+                .find(|p| &p.codigo == codigo)
+                .ok_or(format!("No encontré el pedido {codigo}."))?;
+            let agencia = p
+                .agencia_destino_id
+                .as_deref()
+                .and_then(|id| catalogo.iter().find(|a| a.id == id));
+            fs::write(salida, rotulo::rotulo_pdf(p, agencia, origen.as_deref()))
+                .map_err(|e| format!("No pude escribir \"{}\": {e}", salida.display()))?;
+            println!("Rótulo guardado en {}", salida.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        Comando::Cotizar {
+            paquete,
+            origen,
+            destino,
+            tarifas,
+        } => {
+            let catalogo = cargar_agencias(&cli.agencias)?;
+            let texto = fs::read_to_string(tarifas).map_err(|_| {
+                format!(
+                    "No pude leer \"{}\". Copia datos/tarifas.ejemplo.json y pon tus precios.",
+                    tarifas.display()
+                )
+            })?;
+            let tabla: tarifas::TablaTarifas = serde_json::from_str(&texto)
+                .map_err(|e| format!("Tabla de tarifas inválida: {e}"))?;
+            let paq = TipoPaquete::desde_texto(paquete)
+                .ok_or(format!("Paquete \"{paquete}\" desconocido."))?;
+            let buscar = |id: &str| {
+                catalogo
+                    .iter()
+                    .find(|a| a.id == id)
+                    .ok_or(format!("No encontré la agencia {id} en el catálogo."))
+            };
+            let c = tarifas::cotizar(&tabla, paq, buscar(origen)?, buscar(destino)?);
+            match c.precio {
+                Some(p) => println!("S/ {p:.2} ({:?})", c.zona),
+                None => println!("Sin precio ({:?})", c.zona),
+            }
+            println!("{}", c.nota);
+            Ok(ExitCode::SUCCESS)
+        }
+        Comando::Lugar {
+            departamento,
+            provincia,
+            distrito,
+        } => {
+            let catalogo = cargar_agencias(&cli.agencias)?;
+            if departamento.is_none() {
+                for (d, provs) in agencias::ubigeo(&catalogo) {
+                    println!("{d}");
+                    for (p, dists) in provs {
+                        println!("  {p}: {}", dists.join(", "));
+                    }
+                }
+            } else {
+                let v = agencias::agencias_en(
+                    &catalogo,
+                    departamento.as_deref().unwrap_or(""),
+                    provincia.as_deref().unwrap_or(""),
+                    distrito.as_deref().unwrap_or(""),
+                );
+                if v.is_empty() {
+                    println!("No hay agencias que reciban envíos en ese lugar.");
+                }
+                for a in v {
+                    println!("{} — {} [{}]", a.nombre, a.distrito, a.id);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
         Comando::Clave { documento } => {
             println!("{}", validar::sugerir_clave(documento));
             Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+fn rastrear_lote_cmd(
+    ruta: &Path,
+    api: Option<&str>,
+    token: Option<&str>,
+    con_ventana: bool,
+) -> Result<ExitCode, String> {
+    let texto = fs::read_to_string(ruta)
+        .map_err(|e| format!("No pude leer \"{}\": {e}", ruta.display()))?;
+    let guias = shalom_rastreo::guias_desde_csv(&texto)?;
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let op = shalom_rastreo::Opciones {
+        con_ventana,
+        ..Default::default()
+    };
+    let res = rt.block_on(shalom_rastreo::rastrear_lote(&guias, &op));
+    let mut bloqueado = false;
+    for (n, c, r) in &res {
+        let estado = r
+            .estado_shalom
+            .clone()
+            .or_else(|| r.error.map(|e| format!("{e:?}")))
+            .unwrap_or_default();
+        println!("{n} {c}: {estado}");
+        bloqueado |= r.error == Some(shalom_rastreo::ErrorRastreo::Bloqueado);
+    }
+    if bloqueado {
+        eprintln!("Shalom pidió captcha o login: se paró ahí. Vuelve a intentar más tarde.");
+    }
+    if let Some(api) = api {
+        let token = token.ok_or("Falta --token (o la variable SHALOM_TOKEN) para usar --api.")?;
+        let base = api.trim_end_matches('/');
+        let auth = format!("Bearer {token}");
+        let pedidos: Vec<Pedido> = ureq::get(&format!("{base}/api/pedidos"))
+            .set("Authorization", &auth)
+            .call()
+            .map_err(|e| format!("No pude leer los pedidos de la API: {e}"))?
+            .into_json()
+            .map_err(|e| format!("La API no devolvió pedidos: {e}"))?;
+        let cambios = shalom_rastreo::cambios_por_rastreo(&pedidos, &res);
+        for (codigo, estado) in &cambios {
+            ureq::post(&format!("{base}/api/pedidos/{codigo}/estado"))
+                .set("Authorization", &auth)
+                .send_json(serde_json::json!({ "estado": estado, "detalle": "rastreo en lote" }))
+                .map_err(|e| format!("No pude anotar {codigo}: {e}"))?;
+            println!("anotado: {codigo} → {}", estado.texto());
+        }
+        println!("{} cambios anotados en la API.", cambios.len());
+    }
+    Ok(if bloqueado {
+        ExitCode::from(4)
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 fn main() -> ExitCode {

@@ -92,3 +92,37 @@ paths:
       parameters:
         - { name: q, in: query, required: true, schema: { type: string } }
       responses: { "200": { description: Agencias que coinciden } }
+  /api/pedidos/{codigo}/rotulo:
+    get:
+      operationId: rotuloPdf
+      summary: Rótulo propio en PDF (sin la clave de recojo; no es el oficial de Shalom)
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+        - { name: origen, in: query, required: false, schema: { type: string } }
+      responses: { "200": { description: PDF } }
+  /api/agencias/ubigeo:
+    get:
+      operationId: lugaresConAgencias
+      summary: Departamentos, provincias y distritos con agencias que reciben envíos
+      responses: { "200": { description: Árbol de lugares } }
+  /api/cotizar:
+    get:
+      operationId: cotizar
+      summary: Precio de referencia según la tabla de tarifas de la tienda (no es el precio de Shalom)
+      parameters:
+        - { name: paquete, in: query, required: true, schema: { type: string } }
+        - { name: origen, in: query, required: true, schema: { type: string } }
+        - { name: destino, in: query, required: true, schema: { type: string } }
+      responses: { "200": { description: Cotización con nota }, "400": { description: Faltan datos o tabla } }
+  /api/dni/{dni}:
+    get:
+      operationId: consultarDni
+      summary: Nombre por DNI con el servicio que configuró la tienda
+      parameters:
+        - { name: dni, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Nombre }, "501": { description: No configurado } }
+  /api/webhooks:
+    get:
+      operationId: verWebhook
+      summary: Si hay webhook configurado (no muestra el secreto)
+      responses: { "200": { description: Estado } }

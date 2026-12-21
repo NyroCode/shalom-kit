@@ -32,3 +32,7 @@ crons = ["0 13 * * *"]
 # Si pones una URL, el Worker manda ahí las alertas del día (por ejemplo a n8n
 # o a tu propio bot). Vacío = no manda nada.
 WEBHOOK_ALERTAS = ""
+# Consulta de DNI con tu propio servicio (opcional). Pon la URL con {dni} donde va el
+# número y guarda el token con: npx wrangler secret put DNI_TOKEN
+# Vacío = la consulta de DNI responde "no configurada".
+DNI_API_URL = ""

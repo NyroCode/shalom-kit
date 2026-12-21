@@ -55,3 +55,16 @@ Todo `/api/*` menos `/api/salud` pide `Authorization: Bearer <API_TOKEN>`.
 | POST | `/api/conciliar` | Cruza movimientos con saldos |
 
 Si pones `WEBHOOK_ALERTAS` en `wrangler.toml`, el cron diario (8:00 de Lima) manda ahí las alertas, por ejemplo a n8n.
+
+## Funciones extra
+
+Ninguna entra a tu cuenta de Shalom Pro.
+
+- **Webhook firmado:** `PUT /api/webhooks` con `{"url": "https://..."}` devuelve un `secreto` (se muestra una vez). Cada cambio de estado de un pedido manda un POST JSON con el evento `pedido.estado_cambiado` y la cabecera `X-Shalom-Kit-Signature: t=<segundos>,v1=<HMAC-SHA256 hex de "t.cuerpo">`. Usa `id_evento` para no procesar dos veces. `GET /api/webhooks/entregas` muestra los últimos envíos y fallos; `POST /api/webhooks/prueba` manda uno de prueba; `DELETE /api/webhooks` lo apaga. El webhook diario de alertas (`WEBHOOK_ALERTAS`) sigue igual.
+- **Rótulo:** `GET /api/pedidos/{codigo}/rotulo?origen=<tu agencia>` devuelve un PDF A6 sin la clave de recojo. No es el rótulo oficial de Shalom.
+- **Agencias por lugar:** `GET /api/agencias/ubigeo` y `GET /api/agencias?departamento=&provincia=&distrito=`.
+- **Tarifas de referencia:** `PUT /api/tarifas` con tu tabla (formato en `datos/tarifas.ejemplo.json`, cuyos precios son inventados), `GET /api/cotizar?paquete=PAQUETE%20S&origen=<id>&destino=<id>`, `DELETE /api/tarifas`.
+- **DNI:** pon `DNI_API_URL` (con `{dni}`) en `wrangler.toml` y `npx wrangler secret put DNI_TOKEN` con el token de un servicio de consulta que contrates. `GET /api/dni/{dni}` responde 501 mientras no esté configurado.
+- **Rastreo en lote:** corre en tu computadora (necesita Chrome): `shalom-kit rastrear-lote guias.csv --api https://shalom.tudominio.com --token $TOKEN`. Rastrea hasta 50 guías, para si Shalom pide captcha, y anota en la API los cambios de estado (que disparan el webhook).
+
+Si ya tenías la base creada, vuelve a correr `schema.sql` (agrega las tablas `ajustes` y `entregas_webhook`; no borra nada).

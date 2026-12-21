@@ -25,10 +25,36 @@ r=$(api -X POST --data-binary "$CSV" -H 'content-type: text/csv' "$BASE/api/impo
 r=$(api "$BASE/api/pedidos/PRUEBA-2"); ok "$(tiene 'Celular inválido' "$r")" "explica los problemas de un pedido"
 r=$(api "$BASE/api/lote"); ok "$(tiene '"archivos":\[\["PRUEBA-1"\]\]' "$r")" "arma el lote solo con los pedidos listos"
 
+# Webhook: solo si no hay uno real configurado (no se toca el de la tienda).
+r=$(api "$BASE/api/webhooks"); WEBHOOK_PRUEBA=0
+if tiene '"configurado":false' "$r" | grep -q 0; then
+  c=$(api -o /dev/null -w '%{http_code}' -X PUT -d '{"url":"http://inseguro.example"}' "$BASE/api/webhooks"); ok "$([ "$c" = 400 ]; echo $?)" "webhook: rechaza una URL sin https"
+  r=$(api -X PUT -d '{"url":"https://shalom-kit-prueba.invalid/avisos"}' "$BASE/api/webhooks"); ok "$(grep -qE '"secreto":"[0-9a-f]{64}"' <<<"$r"; echo $?)" "webhook: se configura y entrega un secreto"
+  r=$(api "$BASE/api/webhooks"); ok "$( (tiene '"configurado":true' "$r" | grep -q 0) && ! grep -q secreto <<<"$r"; echo $?)" "webhook: la consulta no vuelve a mostrar el secreto"
+  WEBHOOK_PRUEBA=1
+else
+  echo "· hay un webhook real configurado: me salto sus pruebas para no tocarlo"
+fi
+
 c=$(api -o /dev/null -w '%{http_code}' -X POST -d '{"estado":"entregado"}' "$BASE/api/pedidos/PRUEBA-1/estado"); ok "$([ "$c" = 409 ]; echo $?)" "rechaza un salto de estado imposible (409)"
 c=$(api -o /dev/null -w '%{http_code}' -X POST -d '{"numero":"12","codigo":"X"}' "$BASE/api/pedidos/PRUEBA-1/guia"); ok "$([ "$c" = 400 ]; echo $?)" "rechaza una guía mal escrita"
 r=$(api -X POST -d '{"numero":"104167642","codigo":"9dpk"}' "$BASE/api/pedidos/PRUEBA-1/guia"); ok "$(tiene '"estado":"guia_creada"' "$r")" "registra la guía"
 r=$(api -X POST -d '{"estado":"en_destino"}' "$BASE/api/pedidos/PRUEBA-1/estado"); ok "$(tiene '"estado":"en_destino"' "$r")" "pasa a en destino"
+if [ $WEBHOOK_PRUEBA = 1 ]; then
+  r=$(api "$BASE/api/webhooks/entregas"); ok "$(tiene 'pedido.estado_cambiado:PRUEBA-1:en_destino' "$r")" "webhook: cada cambio de estado intenta un aviso y queda anotado"
+fi
+r=$(curl -s -H "Authorization: Bearer $TOKEN" "$BASE/api/pedidos/PRUEBA-1/rotulo?origen=EJEMPLO%20Cayma"); ok "$( [[ "$r" == %PDF* ]] && grep -q 104167642 <<<"$r" && ! grep -q 9812 <<<"$r"; echo $?)" "rótulo en PDF con la guía y sin la clave"
+r=$(api "$BASE/api/agencias/ubigeo"); ok "$( (tiene '"Cerro Colorado"' "$r" | grep -q 0) && ! grep -q Cusco <<<"$r"; echo $?)" "ubigeo con los lugares que reciben envíos"
+r=$(api "$BASE/api/agencias?departamento=arequipa&distrito=cayma"); ok "$(tiene '"id":"EJ-003"' "$r")" "filtra agencias por lugar"
+TARIFAS_PRUEBA=0
+if [ "$(api "$BASE/api/tarifas")" = "null" ]; then
+  TARIFAS_PRUEBA=1
+  r=$(api -X PUT --data-binary @"$RAIZ/datos/tarifas.ejemplo.json" "$BASE/api/tarifas"); ok "$(tiene '"filas":18' "$r")" "carga la tabla de tarifas"
+  r=$(api "$BASE/api/cotizar?paquete=PAQUETE%20S&origen=EJ-003&destino=EJ-004"); ok "$( (tiene '"precio":22' "$r" | grep -q 0) && grep -q EJEMPLO <<<"$r"; echo $?)" "cotiza con precio de referencia y avisa que es ejemplo"
+else
+  echo "· hay una tabla de tarifas real: me salto sus pruebas para no tocarla"
+fi
+c=$(api -o /dev/null -w '%{http_code}' "$BASE/api/dni/45678912"); ok "$([ "$c" = 501 ] || [ "$c" = 200 ] || [ "$c" = 404 ]; echo $?)" "consulta de DNI responde (501 si no está configurada)"
 r=$(api "$BASE/api/alertas"); ok "$(tiene 'avisar_llegada' "$r")" "alerta de avisar la llegada"; ok "$(tiene 'saldo_pendiente' "$r")" "alerta de saldo pendiente"
 r=$(api "$BASE/api/pedidos/PRUEBA-1/mensaje"); ok "$(tiene 'en_destino_con_saldo' "$r")" "el mensaje pide el saldo antes de pasar la clave"
 r=$(api -X POST -d '{"movimientos":[{"id":"Y1","monto":59.9,"nota":"saldo PRUEBA-1"}]}' "$BASE/api/conciliar"); ok "$(tiene '"codigo":"PRUEBA-1"' "$r")" "cruza el pago con el pedido"
@@ -46,7 +72,15 @@ r=$(mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"cambiar
 r=$(mcp '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cambiar_estado","arguments":{"codigo":"PRUEBA-3","estado":"en_destino"}}}'); ok "$(tiene 'en_destino' "$r")" "MCP: cambia el estado"
 r=$(mcp '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"mensaje_whatsapp","arguments":{"codigo":"PRUEBA-3"}}}'); ok "$( (tiene '120.00' "$r" | grep -q 0) && ! grep -q 5830 <<<"$r"; echo $?)" "MCP: con adelanto 0 el mensaje cobra y no pasa la clave"
 r=$(mcp '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"revisar_pedidos","arguments":{}}}'); ok "$(tiene 'PRUEBA-2' "$r")" "MCP: revisa los pedidos"
+if [ $TARIFAS_PRUEBA = 1 ]; then
+  r=$(mcp '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"cotizar","arguments":{"paquete":"PAQUETE S","origen":"EJ-003","destino":"EJ-004"}}}'); ok "$(tiene '"precio":22' "$r")" "MCP: cotiza"
+  r=$(api -X DELETE "$BASE/api/tarifas"); ok "$(tiene '"borrado":true' "$r")" "borra la tabla de tarifas de prueba"
+fi
+r=$(mcp '{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"agencias_en_lugar","arguments":{"departamento":"Lima"}}}'); ok "$(tiene 'EJ-004' "$r")" "MCP: agencias por lugar"
 r=$(mcp '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"no_existe","arguments":{}}}'); ok "$(tiene '"isError":true' "$r")" "MCP: herramienta desconocida da error claro"
+if [ $WEBHOOK_PRUEBA = 1 ]; then
+  r=$(api -X DELETE "$BASE/api/webhooks"); ok "$(tiene '"configurado":false' "$r")" "webhook: se borra el de prueba"
+fi
 c=$(api -o /dev/null -w '%{http_code}' "$BASE/api/no-existe"); ok "$([ "$c" = 404 ]; echo $?)" "ruta desconocida responde 404"
 
 echo; [ $fallas = 0 ] && echo "Todo pasó." || echo "$fallas comprobación(es) fallaron."

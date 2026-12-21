@@ -7,7 +7,7 @@ import init, * as kit from './pkg/shalom_web.js';
 
 // ---------- estado (se guarda en este navegador) ----------
 const CLAVE = 'shalomkit:v1';
-let estado = { catalogo: [], pedidos: [], sugerencias: {}, origen: '', plantilla: null, plantillaNombre: '' };
+let estado = { catalogo: [], pedidos: [], sugerencias: {}, origen: '', plantilla: null, plantillaNombre: '', tarifas: null };
 
 function guardar() {
   try { localStorage.setItem(CLAVE, JSON.stringify(estado)); } catch (e) { avisar('No pude guardar en este navegador: ' + e.message); }
@@ -80,7 +80,33 @@ function irA(paso) {
 function pintarAgencias() {
   const n = estado.catalogo.length;
   $('#estado-agencias').textContent = n ? `Tienes ${n} agencias cargadas.` : 'Aún no cargas agencias.';
+  pintarLugares();
   $('#lista-agencias').innerHTML = estado.catalogo.map((a) => `<option value="${esc(a.nombre)}">${esc([a.distrito, a.provincia].filter(Boolean).join(', '))}</option>`).join('');
+}
+
+// Departamento → provincia → distrito, con las agencias que reciben envíos ahí.
+function pintarLugares() {
+  const u = estado.catalogo.length ? json(kit.ubigeo(JSON.stringify(estado.catalogo))) : {};
+  $('#por-lugar').hidden = !Object.keys(u).length;
+  const opciones = (lista, elegido) => ['<option value="">Todos</option>', ...lista.map((x) => `<option${x === elegido ? ' selected' : ''}>${esc(x)}</option>`)].join('');
+  const d = $('#lugar-departamento').value;
+  $('#lugar-departamento').innerHTML = opciones(Object.keys(u), d);
+  const provs = u[d] || {};
+  const p = $('#lugar-provincia').value;
+  $('#lugar-provincia').innerHTML = opciones(Object.keys(provs), p);
+  const di = $('#lugar-distrito').value;
+  $('#lugar-distrito').innerHTML = opciones(provs[p] || [], di);
+  const lista = json(kit.agencias_en(JSON.stringify(estado.catalogo), $('#lugar-departamento').value, $('#lugar-provincia').value, $('#lugar-distrito').value));
+  $('#agencias-lugar').innerHTML = d ? lista.map((a) => `<li><b>${esc(a.nombre)}</b> · ${esc(a.distrito)}${a.direccion ? ` · ${esc(a.direccion)}` : ''}</li>`).join('') || '<li>No hay agencias que reciban envíos ahí.</li>' : '';
+  const ag = estado.catalogo.filter((a) => a.recibe !== false).map((a) => `<option value="${esc(a.id)}">${esc(a.nombre)}</option>`).join('');
+  for (const id of ['#cot-origen', '#cot-destino']) { const v = $(id).value; $(id).innerHTML = ag; if (v) $(id).value = v; }
+  cotizar();
+}
+
+function cotizar() {
+  if (!estado.tarifas) { $('#cot-resultado').textContent = 'Carga tus precios o usa los de ejemplo.'; return; }
+  const r = json(kit.cotizar(JSON.stringify(estado.tarifas), JSON.stringify(estado.catalogo), $('#cot-paquete').value, $('#cot-origen').value, $('#cot-destino').value));
+  $('#cot-resultado').textContent = r.error ? r.error : `${r.precio != null ? `S/ ${r.precio.toFixed(2)}` : 'Sin precio'}. ${r.nota}`;
 }
 
 function usarCatalogo(texto) {
@@ -215,7 +241,7 @@ function pintarSeguimiento() {
           <td data-e="Agencia">${esc(nombreAgencia(p.agencia_destino_id))}</td>
           <td data-e="Guía (N° de orden y código)">${p.guia ? `${esc(p.guia.numero)} · ${esc(p.guia.codigo)}` : `<input data-guia="numero" placeholder="N° de orden" inputmode="numeric"> <input data-guia="codigo" placeholder="Código" maxlength="4"> <button data-guardar-guia>Guardar</button>`}</td>
           <td data-e="Estado">${esc(ESTADOS[p.estado])}${siguientes.length && p.guia ? `<br><select data-estado><option value="">Cambiar a…</option>${siguientes.filter((s) => !['borrador', 'listo', 'guia_creada'].includes(s)).map((s) => `<option value="${s}">${esc(ESTADOS[s])}</option>`).join('')}</select>` : ''}</td>
-          <td><button class="secundario" data-whatsapp="${esc(p.codigo)}">WhatsApp</button></td>
+          <td><button class="secundario" data-whatsapp="${esc(p.codigo)}">WhatsApp</button> <button class="secundario" data-rotulo="${esc(p.codigo)}">Rótulo</button></td>
         </tr>`;
       }).join('')
     : '<tr><td class="nota">Cuando tengas pedidos listos aparecerán aquí.</td></tr>';
@@ -270,6 +296,11 @@ function conectar() {
   $('#archivo-agencias').onchange = async (e) => { const f = e.target.files[0]; if (f) await seguro(async () => usarCatalogo(await f.text())); e.target.value = ''; };
   $('#usar-ejemplo-agencias').onclick = () => seguro(async () => usarCatalogo(await (await fetch('datos/agencias.ejemplo.json')).text()));
 
+  for (const id of ['#lugar-departamento', '#lugar-provincia', '#lugar-distrito']) $(id).onchange = pintarLugares;
+  for (const id of ['#cot-paquete', '#cot-origen', '#cot-destino']) $(id).onchange = cotizar;
+  $('#archivo-tarifas').onchange = async (e) => { const f = e.target.files[0]; if (f) await seguro(async () => { estado.tarifas = JSON.parse(await f.text()); guardar(); cotizar(); avisar('Precios cargados.'); }); e.target.value = ''; };
+  $('#usar-ejemplo-tarifas').onclick = () => seguro(async () => { estado.tarifas = await (await fetch('datos/tarifas.ejemplo.json')).json(); guardar(); cotizar(); });
+
   $('#archivo-pedidos').onchange = async (e) => { const f = e.target.files[0]; if (f) await seguro(async () => importarPedidos(await leerArchivo(f), f.name)); e.target.value = ''; };
   $('#usar-ejemplo-pedidos').onclick = () => seguro(async () => {
     if (!estado.catalogo.length) usarCatalogo(await (await fetch('datos/agencias.ejemplo.json')).text());
@@ -311,6 +342,10 @@ function conectar() {
     if (!fila) return;
     const p = estado.pedidos.find((x) => x.codigo === fila.dataset.codigo);
     if (e.target.dataset.whatsapp !== undefined) abrirWhatsApp(p.codigo, false);
+    if (e.target.dataset.rotulo !== undefined) {
+      const pdf = kit.rotulo_pdf(JSON.stringify(p), JSON.stringify(estado.catalogo), estado.origen || '');
+      if (pdf.length) descargar(`rotulo-${p.codigo}.pdf`, pdf, 'application/pdf');
+    }
     if (e.target.dataset.guardarGuia !== undefined) seguro(() => {
       const numero = fila.querySelector('[data-guia=numero]').value;
       const codigo = fila.querySelector('[data-guia=codigo]').value;

@@ -13,16 +13,24 @@
 //! - [`mensajes`]: textos y enlaces de WhatsApp.
 //! - [`cobros`]: cruzar pagos con saldos.
 //! - [`csv`]: leer hojas de pedidos.
+//! - [`webhooks`]: avisos firmados cuando cambia el estado de un pedido.
+//! - [`rotulo`]: rótulo propio en PDF (sin la clave de recojo).
+//! - [`tarifas`]: precios de referencia desde una tabla que llena la tienda.
+//! - [`dni`]: leer la respuesta de un servicio de DNI con token propio.
 
 pub mod agencias;
 pub mod cobros;
 pub mod config;
 pub mod csv;
+pub mod dni;
 pub mod lotes;
 pub mod mensajes;
 pub mod plazos;
+pub mod rotulo;
+pub mod tarifas;
 pub mod tipos;
 pub mod validar;
+pub mod webhooks;
 
 pub use config::Reglas;
 pub use tipos::*;

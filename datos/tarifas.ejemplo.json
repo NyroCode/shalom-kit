@@ -1,0 +1,96 @@
+{
+ "ejemplo": true,
+ "fuente": "EJEMPLO inventado para probar el kit: no son precios de Shalom. Copia este archivo como tarifas.json y pon lo que ves al cotizar en Shalom Pro.",
+ "filas": [
+  {
+   "paquete": "SOBRE",
+   "zona": "misma_provincia",
+   "precio": 8
+  },
+  {
+   "paquete": "SOBRE",
+   "zona": "mismo_departamento",
+   "precio": 10
+  },
+  {
+   "paquete": "SOBRE",
+   "zona": "otro_departamento",
+   "precio": 14
+  },
+  {
+   "paquete": "PAQUETE XXS",
+   "zona": "misma_provincia",
+   "precio": 9
+  },
+  {
+   "paquete": "PAQUETE XXS",
+   "zona": "mismo_departamento",
+   "precio": 11
+  },
+  {
+   "paquete": "PAQUETE XXS",
+   "zona": "otro_departamento",
+   "precio": 16
+  },
+  {
+   "paquete": "PAQUETE XS",
+   "zona": "misma_provincia",
+   "precio": 10
+  },
+  {
+   "paquete": "PAQUETE XS",
+   "zona": "mismo_departamento",
+   "precio": 13
+  },
+  {
+   "paquete": "PAQUETE XS",
+   "zona": "otro_departamento",
+   "precio": 18
+  },
+  {
+   "paquete": "PAQUETE S",
+   "zona": "misma_provincia",
+   "precio": 12
+  },
+  {
+   "paquete": "PAQUETE S",
+   "zona": "mismo_departamento",
+   "precio": 15
+  },
+  {
+   "paquete": "PAQUETE S",
+   "zona": "otro_departamento",
+   "precio": 22
+  },
+  {
+   "paquete": "PAQUETE M",
+   "zona": "misma_provincia",
+   "precio": 15
+  },
+  {
+   "paquete": "PAQUETE M",
+   "zona": "mismo_departamento",
+   "precio": 19
+  },
+  {
+   "paquete": "PAQUETE M",
+   "zona": "otro_departamento",
+   "precio": 28
+  },
+  {
+   "paquete": "PAQUETE L",
+   "zona": "misma_provincia",
+   "precio": 20
+  },
+  {
+   "paquete": "PAQUETE L",
+   "zona": "mismo_departamento",
+   "precio": 26
+  },
+  {
+   "paquete": "PAQUETE L",
+   "zona": "otro_departamento",
+   "precio": 38
+  }
+ ]
+}

@@ -7,5 +7,5 @@ cargo build -p shalom-web --target wasm32-unknown-unknown --release
 wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/shalom_web.wasm
 if command -v wasm-opt >/dev/null; then wasm-opt -Oz -o web/pkg/shalom_web_bg.wasm web/pkg/shalom_web_bg.wasm; fi
 mkdir -p web/datos
-cp datos/agencias.ejemplo.json datos/pedidos.ejemplo.csv datos/movimientos.ejemplo.csv web/datos/
+cp datos/agencias.ejemplo.json datos/pedidos.ejemplo.csv datos/movimientos.ejemplo.csv datos/tarifas.ejemplo.json web/datos/
 echo "Web lista en web/ ($(du -h web/pkg/shalom_web_bg.wasm | cut -f1) de WebAssembly)."

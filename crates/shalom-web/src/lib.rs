@@ -7,7 +7,8 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 use shalom_core::{
-    agencias, cobros, csv, lotes, mensajes, plazos, validar, Agencia, Pedido, Reglas,
+    agencias, cobros, csv, lotes, mensajes, plazos, rotulo, tarifas, validar, Agencia, Pedido,
+    Reglas, TipoPaquete,
 };
 use wasm_bindgen::prelude::*;
 
@@ -318,4 +319,73 @@ pub fn saldo(pedido_json: &str) -> f64 {
 pub fn siguientes_estados(estado: &str) -> String {
     let e = shalom_core::EstadoEnvio::desde_texto(estado).unwrap_or_default();
     a_json(&plazos::siguientes(e))
+}
+
+/// Rótulo en PDF (sin la clave de recojo). Devuelve los bytes; vacío si el pedido no se lee.
+#[wasm_bindgen]
+pub fn rotulo_pdf(pedido_json: &str, catalogo_json: &str, origen: &str) -> Vec<u8> {
+    let Ok(p) = leer::<Pedido>(pedido_json, "el pedido") else {
+        return Vec::new();
+    };
+    let cat: Vec<Agencia> = leer(catalogo_json, "el catálogo").unwrap_or_default();
+    let agencia = p
+        .agencia_destino_id
+        .as_deref()
+        .and_then(|id| cat.iter().find(|a| a.id == id));
+    rotulo::rotulo_pdf(&p, agencia, Some(origen).filter(|o| !o.trim().is_empty()))
+}
+
+/// `{departamento: {provincia: [distritos]}}` con las agencias que reciben envíos.
+#[wasm_bindgen]
+pub fn ubigeo(catalogo_json: &str) -> String {
+    match leer::<Vec<Agencia>>(catalogo_json, "el catálogo") {
+        Ok(c) => a_json(&agencias::ubigeo(&c)),
+        Err(e) => error(e),
+    }
+}
+
+/// Agencias que reciben envíos en un lugar (lo vacío no filtra).
+#[wasm_bindgen]
+pub fn agencias_en(
+    catalogo_json: &str,
+    departamento: &str,
+    provincia: &str,
+    distrito: &str,
+) -> String {
+    match leer::<Vec<Agencia>>(catalogo_json, "el catálogo") {
+        Ok(c) => a_json(&agencias::agencias_en(
+            &c,
+            departamento,
+            provincia,
+            distrito,
+        )),
+        Err(e) => error(e),
+    }
+}
+
+/// Precio de referencia según la tabla de tarifas de la tienda.
+#[wasm_bindgen]
+pub fn cotizar(
+    tabla_json: &str,
+    catalogo_json: &str,
+    paquete: &str,
+    origen_id: &str,
+    destino_id: &str,
+) -> String {
+    let tabla: tarifas::TablaTarifas = match leer(tabla_json, "la tabla de tarifas") {
+        Ok(t) => t,
+        Err(e) => return error(e),
+    };
+    let cat: Vec<Agencia> = match leer(catalogo_json, "el catálogo") {
+        Ok(c) => c,
+        Err(e) => return error(e),
+    };
+    let Some(paq) = TipoPaquete::desde_texto(paquete) else {
+        return error(format!("Paquete \"{paquete}\" desconocido."));
+    };
+    let buscar = |id: &str| cat.iter().find(|a| a.id == id);
+    match (buscar(origen_id), buscar(destino_id)) {
+        (Some(o), Some(d)) => a_json(&tarifas::cotizar(&tabla, paq, o, d)),
+        _ => error("Elige la agencia de origen y la de destino."),
+    }
 }

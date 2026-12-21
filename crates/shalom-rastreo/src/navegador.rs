@@ -36,6 +36,7 @@ pub struct Navegador {
     pub navegador: Browser,
     tarea: JoinHandle<()>,
     agente_usuario: Option<String>,
+    temporal: Option<PathBuf>,
 }
 
 impl Navegador {
@@ -50,7 +51,17 @@ impl Navegador {
         if let Some(ruta) = &op.chrome {
             cfg = cfg.chrome_executable(ruta);
         }
-        if let Some(perfil) = &op.perfil {
+        // Sin perfil propio, cada Chrome usa una carpeta temporal suya: así pueden abrirse
+        // varios a la vez sin pisarse, y no queda nada guardado al cerrar.
+        let temporal = if op.perfil.is_none() {
+            static CONTADOR: std::sync::atomic::AtomicUsize =
+                std::sync::atomic::AtomicUsize::new(0);
+            let n = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Some(std::env::temp_dir().join(format!("shalom-kit-chrome-{}-{n}", std::process::id())))
+        } else {
+            None
+        };
+        if let Some(perfil) = op.perfil.as_ref().or(temporal.as_ref()) {
             std::fs::create_dir_all(perfil)
                 .map_err(|e| format!("No pude crear la carpeta del perfil: {e}"))?;
             cfg = cfg.user_data_dir(perfil);
@@ -74,6 +85,7 @@ impl Navegador {
             navegador,
             tarea,
             agente_usuario,
+            temporal,
         })
     }
 
@@ -97,6 +109,9 @@ impl Navegador {
         let _ = self.navegador.close().await;
         let _ = self.navegador.wait().await;
         self.tarea.abort();
+        if let Some(t) = &self.temporal {
+            let _ = std::fs::remove_dir_all(t);
+        }
     }
 }
 
@@ -115,15 +130,32 @@ pub async fn direccion(pagina: &Page) -> String {
     pagina.url().await.ok().flatten().unwrap_or_default()
 }
 
-/// Corre un script que devuelve un texto JSON y lo convierte.
+/// Errores que solo dicen "la página estaba cambiando de dirección": se puede reintentar.
+fn es_transitorio(e: &str) -> bool {
+    let e = e.to_lowercase();
+    e.contains("context") || e.contains("navigated") || e.contains("target closed")
+}
+
+/// Corre un script sin efectos (solo lee) que devuelve un texto JSON y lo convierte.
+/// Si la página estaba cambiando de dirección, lo vuelve a intentar.
 pub async fn evaluar<T: DeserializeOwned>(pagina: &Page, script: &str) -> Result<T, String> {
-    let crudo: String = pagina
-        .evaluate(script)
-        .await
-        .map_err(|e| format!("La página no respondió: {e}"))?
-        .into_value()
-        .map_err(|e| format!("Respuesta inesperada de la página: {e}"))?;
-    serde_json::from_str(&crudo).map_err(|e| format!("Respuesta inesperada de la página: {e}"))
+    let mut intento = 0;
+    loop {
+        let r = pagina.evaluate(script).await;
+        let crudo: String = match r {
+            Ok(v) => v
+                .into_value()
+                .map_err(|e| format!("Respuesta inesperada de la página: {e}"))?,
+            Err(e) if intento < 20 && es_transitorio(&e.to_string()) => {
+                intento += 1;
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                continue;
+            }
+            Err(e) => return Err(format!("La página no respondió: {e}")),
+        };
+        return serde_json::from_str(&crudo)
+            .map_err(|e| format!("Respuesta inesperada de la página: {e}"));
+    }
 }
 
 /// Corre un script que puede devolver una promesa (con `await`) y devuelve texto JSON.

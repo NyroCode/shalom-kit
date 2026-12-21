@@ -18,8 +18,6 @@
 
 use std::time::{Duration, Instant};
 
-use chromiumoxide::browser::{Browser, BrowserConfig};
-use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use shalom_core::validar::validar_numero_guia;
 use shalom_core::EstadoEnvio;
@@ -243,24 +241,15 @@ async fn rastrear_con_navegador(
     codigo: &str,
     op: &Opciones,
 ) -> Result<ResultadoRastreo, String> {
-    let mut cfg = BrowserConfig::builder().no_sandbox().arg("--disable-gpu");
-    if op.con_ventana {
-        cfg = cfg.with_head();
-    }
-    if let Some(ruta) = &op.chrome {
-        cfg = cfg.chrome_executable(ruta);
-    }
-    let cfg = cfg.build().map_err(|e| {
-        format!("No encontré Chrome: {e}. Instálalo o indica la ruta con CHROME=/ruta/a/chrome.")
-    })?;
-    let (mut navegador, mut manejador) = Browser::launch(cfg)
-        .await
-        .map_err(|e| format!("No pude abrir Chrome: {e}"))?;
-    let tarea = tokio::spawn(async move { while manejador.next().await.is_some() {} });
+    let nav = navegador::Navegador::abrir(&navegador::OpcionesNavegador {
+        chrome: op.chrome.clone(),
+        con_ventana: op.con_ventana,
+        perfil: None,
+    })
+    .await?;
 
     let resultado = async {
-        let pagina = navegador.new_page(op.url.as_str()).await.map_err(|e| format!("No abrió la página de rastreo: {e}"))?;
-        let _ = pagina.wait_for_navigation().await;
+        let pagina = nav.pagina(op.url.as_str()).await?;
         let script = SCRIPT_LLENAR
             .replace("__ORDEN__", &serde_json::to_string(numero).unwrap_or_default())
             .replace("__CODIGO__", &serde_json::to_string(codigo).unwrap_or_default());
@@ -295,9 +284,7 @@ async fn rastrear_con_navegador(
     }
     .await;
 
-    let _ = navegador.close().await;
-    let _ = navegador.wait().await;
-    tarea.abort();
+    nav.cerrar().await;
     resultado
 }
 

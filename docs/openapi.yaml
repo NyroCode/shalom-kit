@@ -10,6 +10,31 @@ components:
     token:
       type: http
       scheme: bearer
+  schemas:
+    Trabajo:
+      type: object
+      description: Un trabajo para el agente (Chrome en la PC de la tienda). Ver docs/agente.md.
+      required: [id, tipo, estado]
+      properties:
+        id: { type: string }
+        tipo: { type: string }
+        estado: { type: string, enum: [pendiente, tomado, listo, error] }
+        resultado: { type: object, description: "Lo que devolvió el agente. Si la API anotó algo en los pedidos, va en resultado.aplicado." }
+        error: { type: string, description: Motivo para la tienda }
+        codigo: { type: string, description: "sin_agente, sin_respuesta, sin_sesion, bloqueado, no_permitido o uso" }
+  responses:
+    Trabajo:
+      description: Trabajo terminado (listo o error)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Trabajo" }
+    TrabajoEnCurso:
+      description: El agente aún no respondió; consulta GET /api/trabajos/{id}
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Trabajo" }
+    DatosInvalidos:
+      description: Datos inválidos (el motivo va en error)
 security:
   - token: []
 paths:
@@ -126,3 +151,83 @@ paths:
       operationId: verWebhook
       summary: Si hay webhook configurado (no muestra el secreto)
       responses: { "200": { description: Estado } }
+  /api/agente:
+    get:
+      operationId: agenteConectado
+      summary: Si el agente de la PC de la tienda está conectado (preguntó en los últimos 90 s), si tiene la sesión de Shalom Pro y cuántos trabajos esperan
+      responses:
+        "200":
+          description: Estado del agente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conectado: { type: boolean }
+                  visto_en: { type: [string, "null"] }
+                  version: { type: [string, "null"] }
+                  pro: { type: boolean }
+                  registrar: { type: boolean }
+                  pendientes: { type: integer }
+  /api/trabajos:
+    post:
+      operationId: crearTrabajo
+      summary: Deja un trabajo al agente y espera hasta 25 s el resultado. Registrar envíos (pro_subir_lote) solo pasa si el agente se inició con --permitir-registrar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo]
+              properties:
+                tipo: { type: string, enum: [rastrear, rastrear_lote, cotizar_shalom, agencias_oficiales, pro_pendientes, pro_historial, pro_comprobantes, pro_rotulo, pro_subir_lote, pro_cambiar_clave] }
+                datos: { type: object, description: "Según el tipo (docs/agente.md): rastrear {numero, codigo}; rastrear_lote {guias}; cotizar_shalom {origen, destino, aereo}; agencias_oficiales {guardar}; pro_rotulo {orden}; pro_subir_lote {codigos, registrar}; pro_cambiar_clave {orden, clave}" }
+                esperar: { type: integer, minimum: 0, maximum: 25, default: 25, description: Segundos que la API espera la respuesta }
+      responses:
+        "200": { $ref: "#/components/responses/Trabajo" }
+        "202": { $ref: "#/components/responses/TrabajoEnCurso" }
+        "400": { $ref: "#/components/responses/DatosInvalidos" }
+  /api/trabajos/{id}:
+    get:
+      operationId: verTrabajo
+      summary: Estado y resultado de un trabajo (los terminados se guardan 7 días)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Trabajo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trabajo" }
+        "404": { description: No existe }
+  /api/rastrear:
+    post:
+      operationId: rastrearGuia
+      summary: Rastrea una guía en la página pública de Shalom con el agente; si es de un pedido, anota el estado nuevo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [numero, codigo]
+              properties:
+                numero: { type: string, description: N° de orden (8 a 12 dígitos) }
+                codigo: { type: string, description: Código del ticket (4 caracteres) }
+      responses:
+        "200": { $ref: "#/components/responses/Trabajo" }
+        "202": { $ref: "#/components/responses/TrabajoEnCurso" }
+        "400": { $ref: "#/components/responses/DatosInvalidos" }
+  /api/cotizar/shalom:
+    get:
+      operationId: cotizarShalom
+      summary: Precio real de Shalom entre dos lugares, leído de su página por el agente
+      parameters:
+        - { name: origen, in: query, required: true, schema: { type: string } }
+        - { name: destino, in: query, required: true, schema: { type: string } }
+        - { name: aereo, in: query, required: false, schema: { type: string, enum: ["1", "0"] } }
+      responses:
+        "200": { $ref: "#/components/responses/Trabajo" }
+        "202": { $ref: "#/components/responses/TrabajoEnCurso" }
+        "400": { $ref: "#/components/responses/DatosInvalidos" }

@@ -1,0 +1,19 @@
+<!doctype html><html><body>
+<input placeholder="Ingresa departamento, provincia o distrito" id="q"><div id="r"></div>
+<script>
+const DATOS = {
+  arequipa: [['Zamacola', 'Calle Yavarí 507 B - Zamacola - Cerro Colorado – Arequipa', 'Micro'], ['Plaza La Tomilla', 'Av. Ramón Castilla N° 1000 - B La Tomilla Cayma', 'Pequeña'], ['Av Parra 379', 'Av. Parra 379 - Arequipa', 'Grande']],
+  cusco: [['Av Antonio Lorena', 'Av. Antonio Lorena 1080, Santiago - Cusco', 'Grande']],
+};
+let todo = false;
+document.getElementById('q').addEventListener('input', (e) => setTimeout(() => {
+  todo = false; pintar(e.target.value.toLowerCase());
+}, 300));
+function pintar(k) {
+  const lista = DATOS[k] || [];
+  const ver = todo ? lista : lista.slice(0, 2);
+  document.getElementById('r').innerHTML = ver.map((a) => `<div class="flex flex-row py-4"><div></div><div class="flex-1"><p>${a[0]}</p><p>${a[1]}</p></div><div><div class="text-red-shalom">${a[2]}</div></div></div>`).join('') +
+    (!todo && lista.length > 2 ? '<span id="vt">Ver todo</span>' : '');
+  const vt = document.getElementById('vt'); if (vt) vt.onclick = () => { todo = true; pintar(k); };
+}
+</script></body></html>

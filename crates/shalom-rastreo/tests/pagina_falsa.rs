@@ -8,27 +8,7 @@ use shalom_core::EstadoEnvio;
 use shalom_rastreo::{rastrear, ErrorRastreo, Opciones};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const PAGINA: &str = r#"<!doctype html><html><body>
-<form onsubmit="return false">
-  <input aria-label="N° de Orden" id="o"><input aria-label="Código de Orden" id="c">
-  <button id="b">Buscar</button>
-</form>
-<div id="r"></div>
-<footer>protected by reCAPTCHA</footer>
-<script>
-document.getElementById('b').onclick = () => {
-  const o = document.getElementById('o').value, c = document.getElementById('c').value;
-  const r = document.getElementById('r');
-  if (o === '11111111') { r.innerHTML = '<p>No se encontró la orden</p>'; return; }
-  if (o === '22222222') { r.innerHTML = '<p>Debes iniciar sesión para rastrear</p>'; return; }
-  // Como Shalom: primero la tarjeta vacía, el estado llega después.
-  r.innerHTML = '<div><div><div><div><span>N° DE ORDEN: ' + o + ' / ' + c + '</span><span>Desde el 14/11/26 a las 16:40</span></div></div><h2 class="text-4xl"></h2><p class="text-silver-title"></p></div></div>';
-  setTimeout(() => {
-    document.querySelector('.text-4xl').textContent = o === '33333333' ? 'Demora de envíos' : 'En destino';
-    document.querySelector('.text-silver-title').textContent = o === '33333333' ? 'Lluvias en la ruta' : '';
-  }, 400);
-};
-</script></body></html>"#;
+const PAGINA: &str = include_str!("paginas/rastrea.html");
 
 async fn servir() -> String {
     let oyente = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

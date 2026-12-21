@@ -3,7 +3,7 @@
 [package]
 name = "shalom-worker"
 description = "API de shalom-kit en Cloudflare Workers + D1, con revisión diaria de plazos."
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 

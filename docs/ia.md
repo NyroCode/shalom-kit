@@ -49,8 +49,16 @@ cabecera `Authorization: Bearer TU_API_TOKEN`.
 | `cotizar` | Precio de referencia según tu tabla de tarifas (no es el precio de Shalom). |
 | `consultar_dni` | Nombre por DNI con el servicio y token que configuraste. |
 | `rotulo` | Dirección del rótulo en PDF de un pedido (sin la clave). |
+| `agente_conectado` | Si el agente de la PC de la tienda está conectado y si tiene abierta la sesión de Shalom Pro. |
+| `rastrear_guia` | Rastrea una guía en la página de Shalom y, si es de un pedido, anota el estado. Necesita el agente. |
+| `cotizar_shalom` | Precio real de Shalom entre dos lugares. Necesita el agente. |
+| `shalom_pro` | Pendientes, historial, comprobantes, rótulo oficial, cambiar clave o subir un lote en Shalom Pro. Necesita el agente con `--pro`. **Solo registra envíos (cuesta dinero) si el agente se inició con `--permitir-registrar`**; si no, los deja en la revisión de Shalom Pro. |
 
-La IA **no** entra a Shalom Pro, no registra envíos y no paga nada: eso lo haces tú.
+Las cuatro últimas trabajan con **el agente**: `shalom-kit agente` abierto en la PC de la
+tienda, con Chrome (mira `docs/agente.md`). Si no está abierto, la IA te lo dice.
+
+La IA no escribe la contraseña de Shalom Pro (la escribe una persona en la ventana del
+agente) y no paga nada. Solo registra envíos si tú iniciaste el agente con `--permitir-registrar`.
 
 ## Para quien programa
 

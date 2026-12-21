@@ -24,6 +24,11 @@ use serde::{Deserialize, Serialize};
 use shalom_core::validar::validar_numero_guia;
 use shalom_core::EstadoEnvio;
 
+pub mod agencias_oficiales;
+pub mod navegador;
+pub mod pro;
+pub mod tarifa_real;
+
 pub const URL_RASTREO: &str = "https://shalom.com.pe/rastrea";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,7 +79,7 @@ impl ResultadoRastreo {
     }
 }
 
-fn ahora() -> String {
+pub(crate) fn ahora() -> String {
     chrono::Local::now()
         .fixed_offset()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
@@ -164,7 +169,7 @@ impl Default for Opciones {
             con_ventana: false,
             timeout: Duration::from_secs(30),
             con_destinatario: false,
-            url: URL_RASTREO.into(),
+            url: std::env::var("SHALOM_URL_RASTREO").unwrap_or_else(|_| URL_RASTREO.into()),
         }
     }
 }

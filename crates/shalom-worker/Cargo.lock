@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "shalom-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "csv",
@@ -563,7 +563,7 @@ dependencies = [
 
 [[package]]
 name = "shalom-worker"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "getrandom",

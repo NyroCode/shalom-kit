@@ -54,7 +54,35 @@ shalom-kit conciliar datos/pedidos.ejemplo.csv datos/movimientos.ejemplo.csv
 shalom-kit alertas shalom-kit-copia.json          # la copia que guardas desde el asistente web
 shalom-kit rastrear 104167642 9DPK                 # necesita Chrome o Chromium (variable CHROME)
 shalom-kit clave 45679872
+shalom-kit cotizar-shalom Zamacola "Av Antonio Lorena"   # tarifa real, de la calculadora pública de Shalom
+shalom-kit agencias-oficiales --salida datos/agencias.json   # catálogo oficial completo (25 departamentos)
 ```
+
+### Shalom Pro sin dar tu contraseña
+
+`shalom-kit pro` abre Chrome en Shalom Pro y **una persona de tu tienda entra con su correo y su contraseña, a mano**. shalom-kit no toca esos campos ni guarda la contraseña: solo usa la sesión que queda abierta (la guarda Chrome, como cuando marcas «Recuérdame»).
+
+```bash
+shalom-kit pro entrar                       # abre la ventana y espera a que entres
+shalom-kit pro plantilla                    # baja la plantilla oficial de carga masiva
+shalom-kit pro subir salida/carga-masiva-1.xlsx              # sube y muestra la revisión con precios
+shalom-kit pro subir salida/carga-masiva-1.xlsx --registrar  # además pulsa «Registrar envíos» (cuesta)
+shalom-kit pro pendientes                   # órdenes y códigos de los envíos pendientes
+shalom-kit pro rotulo 104167642             # rótulo oficial en PDF
+shalom-kit pro clave 104167642 9812         # cambia la clave de recojo
+shalom-kit pro historial
+shalom-kit pro comprobantes
+```
+
+### El agente: Chrome en tu PC, conectado a tu API y a Claude
+
+Rastrear, la tarifa real, las agencias oficiales y Shalom Pro necesitan un navegador. Con el agente corriendo en la PC de la tienda, tu API y tu IA pueden pedirlos:
+
+```bash
+shalom-kit agente --api https://shalom.tudominio.com --token TU_TOKEN --pro --vigilar-cada 30
+```
+
+`--pro` abre la ventana de Shalom Pro para que alguien entre. `--vigilar-cada 30` rastrea cada 30 minutos los pedidos con guía y tu webhook avisa cuando Shalom los mueve. El agente solo registra envíos (lo que cuesta) si lo inicias con `--permitir-registrar`. Detalle en [docs/agente.md](docs/agente.md).
 
 ### En Cloudflare (tu propio dominio)
 
@@ -62,7 +90,7 @@ Sirve el asistente web y una API con base de datos D1, con revisión diaria de p
 
 ### Más funciones de la API
 
-Webhook firmado en cada cambio de estado, rótulo en PDF, agencias por departamento, provincia y distrito, tarifas de referencia, consulta de DNI con tu propio token y rastreo de hasta 50 guías desde la terminal. Ninguna entra a tu cuenta de Shalom Pro. Detalle en [crates/shalom-worker/README.md](crates/shalom-worker/README.md#funciones-extra).
+Webhook firmado en cada cambio de estado, rótulo en PDF, agencias por departamento, provincia y distrito, tarifas de referencia, consulta de DNI con tu propio token y rastreo de hasta 50 guías. Con el agente, además: rastreo, tarifa real y Shalom Pro desde la API (`/api/rastrear`, `/api/cotizar/shalom`, `/api/trabajos`). Detalle en [crates/shalom-worker/README.md](crates/shalom-worker/README.md#funciones-extra).
 
 ### Con tu IA (Claude o ChatGPT)
 
@@ -105,11 +133,11 @@ crates/shalom-core/     reglas y lógica pura: validar, agencias, lotes, plazos,
 crates/shalom-excel/    leer Excel de pedidos y llenar el formato oficial de Shalom Pro
 crates/shalom-web/      el núcleo compilado a WebAssembly para el asistente web
 crates/shalom-cli/      la herramienta de terminal
-crates/shalom-rastreo/  rastreo en la página pública de Shalom con Chrome
+crates/shalom-rastreo/  Chrome: rastreo, tarifa real, agencias oficiales y Shalom Pro (sesión manual)
 crates/shalom-worker/   API y revisión diaria en Cloudflare Workers + D1
 web/                    asistente web (HTML, CSS y JS sin frameworks)
 e2e/                    pruebas de punta a punta (navegador y API)
-datos/                  ejemplos (agencias y personas inventadas)
+datos/                  ejemplos (agencias y personas inventadas) y ubigeo del INEI
 docs/                   investigación, agencias y límites
 ```
 

@@ -24,7 +24,7 @@ pub async fn leer_ajuste(db: &D1Database, clave: &str) -> Result<Option<Value>> 
     Ok(f.and_then(|f| serde_json::from_str(&f.valor).ok()))
 }
 
-async fn guardar_ajuste(db: &D1Database, clave: &str, valor: &Value) -> Result<()> {
+pub async fn guardar_ajuste(db: &D1Database, clave: &str, valor: &Value) -> Result<()> {
     db.prepare("INSERT INTO ajustes (clave, valor) VALUES (?1, ?2) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor")
         .bind(&[clave.into(), valor.to_string().into()])?
         .run()

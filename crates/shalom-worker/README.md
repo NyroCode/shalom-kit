@@ -30,6 +30,8 @@ npx wrangler d1 execute shalom-kit --local --file schema.sql
 npx wrangler dev
 # en otra terminal, desde la raíz:
 BASE=http://127.0.0.1:8787 TOKEN=secreto-de-prueba ./e2e/prueba-api.sh
+# el agente de punta a punta (necesita Chrome y cargo build -p shalom-cli):
+BASE=http://127.0.0.1:8787 TOKEN=secreto-de-prueba CHROMIUM=/ruta/a/chrome ./e2e/prueba-agente.sh
 ```
 
 ## API
@@ -53,6 +55,13 @@ Todo `/api/*` menos `/api/salud` pide `Authorization: Bearer <API_TOKEN>`.
 | PUT | `/api/agencias` | Carga el catálogo (JSON o CSV) |
 | GET | `/api/agencias?q=` o `?lat=&lng=` | Busca agencias |
 | POST | `/api/conciliar` | Cruza movimientos con saldos |
+| GET | `/api/agente` | Si el agente de la PC de la tienda está conectado |
+| POST | `/api/trabajos` | Deja un trabajo al agente y espera hasta 25 s el resultado |
+| GET | `/api/trabajos/:id` | Estado y resultado de un trabajo |
+| POST | `/api/rastrear` | Rastrea una guía con el agente (y anota el estado si es de un pedido) |
+| GET | `/api/cotizar/shalom?origen=&destino=&aereo=1` | Precio real de Shalom con el agente |
+| GET | `/api/agente/trabajo` | Solo para el agente: toma el trabajo más antiguo (204 si no hay) |
+| POST | `/api/agente/trabajo/:id` | Solo para el agente: devuelve el resultado |
 
 Si pones `WEBHOOK_ALERTAS` en `wrangler.toml`, el cron diario (8:00 de Lima) manda ahí las alertas, por ejemplo a n8n.
 
@@ -67,4 +76,18 @@ Ninguna entra a tu cuenta de Shalom Pro.
 - **DNI:** pon `DNI_API_URL` (con `{dni}`) en `wrangler.toml` y `npx wrangler secret put DNI_TOKEN` con el token de un servicio de consulta que contrates. `GET /api/dni/{dni}` responde 501 mientras no esté configurado.
 - **Rastreo en lote:** corre en tu computadora (necesita Chrome): `shalom-kit rastrear-lote guias.csv --api https://shalom.tudominio.com --token $TOKEN`. Rastrea hasta 50 guías, para si Shalom pide captcha, y anota en la API los cambios de estado (que disparan el webhook).
 
-Si ya tenías la base creada, vuelve a correr `schema.sql` (agrega las tablas `ajustes` y `entregas_webhook`; no borra nada).
+## Cola de trabajos para el agente
+
+Rastrear en la página de Shalom, la tarifa real y Shalom Pro necesitan Chrome, y un Worker no
+puede abrirlo. Esas tareas quedan en la tabla `trabajos` y las hace `shalom-kit agente` en la
+PC de la tienda. Protocolo y tipos de trabajo: `docs/agente.md`.
+
+- Un trabajo pendiente que nadie toma en 15 minutos pasa a `error` (`sin_agente`); uno tomado
+  que no vuelve en 10 minutos, también (`sin_respuesta`). Los terminados se borran a los 7 días.
+- Cuando el resultado lo amerita, la API lo anota sola y eso dispara el webhook: el rastreo
+  cambia el estado del pedido de esa guía (si es un cambio posible), el catálogo oficial
+  reemplaza el de agencias si se pidió `guardar`, y un lote registrado en Shalom Pro le pone a
+  cada pedido su N° de orden (se cruzan por documento). Lo anotado va en `resultado.aplicado`.
+- La presencia del agente se guarda en `ajustes` (clave `agente`).
+
+Si ya tenías la base creada, vuelve a correr `schema.sql` (agrega las tablas `ajustes`, `entregas_webhook` y `trabajos`; no borra nada).

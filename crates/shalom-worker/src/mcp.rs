@@ -7,7 +7,9 @@
 //!
 //! Para agregar una herramienta: súmala en `herramientas()` y atiéndela en `llamar()`.
 //! Ninguna herramienta envía mensajes ni paga nada: el WhatsApp sale como enlace
-//! para que la persona lo abra y decida.
+//! para que la persona lo abra y decida. Las que necesitan Chrome (rastrear_guia,
+//! cotizar_shalom, shalom_pro) dejan un trabajo al agente de la tienda (`trabajos.rs`);
+//! registrar envíos en Shalom Pro solo pasa si el agente se inició con --permitir-registrar.
 
 use serde_json::{json, Value};
 use shalom_core::{
@@ -17,7 +19,8 @@ use shalom_core::{
 use worker::*;
 
 use crate::{
-    ahora, catalogo, extras, guardar_pedido, leer_pedido, listar_pedidos, recalcular_listo,
+    ahora, anotar_estado, catalogo, extras, guardar_pedido, leer_pedido, listar_pedidos,
+    recalcular_listo, trabajos,
 };
 
 pub const VERSION_PROTOCOLO: &str = "2025-06-18";
@@ -79,6 +82,32 @@ fn herramientas() -> Value {
             "name": "cambiar_estado",
             "description": "Anota el nuevo estado de un envío (en_transito, en_destino, entregado, retorno, anulado).",
             "inputSchema": obj(json!({ "codigo": { "type": "string" }, "estado": { "type": "string" } }), &["codigo", "estado"])
+        },
+        {
+            "name": "agente_conectado",
+            "description": "Dice si el agente de shalom-kit (Chrome en la PC de la tienda) está conectado, si tiene abierta la sesión de Shalom Pro y cuántos trabajos esperan.",
+            "inputSchema": obj(json!({}), &[])
+        },
+        {
+            "name": "rastrear_guia",
+            "description": "Rastrea una guía en la página pública de Shalom y, si es de un pedido, anota el estado nuevo. Necesita el agente corriendo en la PC de la tienda.",
+            "inputSchema": obj(json!({ "numero": { "type": "string", "description": "N° de orden del ticket (8 a 12 dígitos)" }, "codigo": { "type": "string", "description": "Código del ticket (4 caracteres)" } }), &["numero", "codigo"])
+        },
+        {
+            "name": "cotizar_shalom",
+            "description": "Precio real de Shalom entre dos lugares (lo lee de su página). Necesita el agente corriendo en la PC de la tienda.",
+            "inputSchema": obj(json!({ "origen": { "type": "string", "description": "Por ejemplo, Arequipa" }, "destino": { "type": "string", "description": "Por ejemplo, Lima" }, "aereo": { "type": "boolean" } }), &["origen", "destino"])
+        },
+        {
+            "name": "shalom_pro",
+            "description": "Usa la sesión de Shalom Pro que una persona abrió en la PC de la tienda (necesita el agente corriendo con --pro). pendientes, historial, comprobantes, rotulo (orden), cambiar_clave (orden, clave) o subir_lote (codigos): sube los pedidos y solo registra los envíos (cuesta dinero) si el agente se inició con --permitir-registrar y registrar es true; si no, los deja en la revisión de Shalom Pro para que una persona los confirme.",
+            "inputSchema": obj(json!({
+                "accion": { "type": "string", "enum": ["pendientes", "historial", "comprobantes", "rotulo", "subir_lote", "cambiar_clave"] },
+                "orden": { "type": "string", "description": "N° de orden (rotulo, cambiar_clave)" },
+                "clave": { "type": "string", "description": "Clave de recojo nueva de 4 dígitos (cambiar_clave)" },
+                "codigos": { "type": "array", "items": { "type": "string" }, "description": "Códigos de pedido, hasta 50 (subir_lote)" },
+                "registrar": { "type": "boolean", "description": "subir_lote: pedir que registre los envíos (cuesta dinero)" }
+            }), &["accion"])
         },
         {
             "name": "anotar_pago",
@@ -181,12 +210,8 @@ async fn llamar(db: &D1Database, env: &Env, nombre: &str, a: &Value) -> Result<V
                 fuente: FuenteEvento::Manual,
                 detalle: Some("anotado desde una IA".into()),
             };
-            match plazos::registrar_estado(&p, ev) {
-                Ok(nuevo) => {
-                    guardar_pedido(db, &nuevo).await?;
-                    extras::avisar_cambio(db, p.estado, &nuevo).await;
-                    texto(json!({ "codigo": nuevo.codigo, "estado": nuevo.estado }))
-                }
+            match anotar_estado(db, &p, ev).await? {
+                Ok(nuevo) => texto(json!({ "codigo": nuevo.codigo, "estado": nuevo.estado })),
                 Err(e) => fallo(&e),
             }
         }
@@ -240,8 +265,60 @@ async fn llamar(db: &D1Database, env: &Env, nombre: &str, a: &Value) -> Result<V
             ),
             None => fallo("No existe ese pedido."),
         },
+        "agente_conectado" => texto(trabajos::agente(db).await?),
+        "rastrear_guia" => {
+            let datos = json!({ "numero": arg(a, "numero"), "codigo": arg(a, "codigo") });
+            trabajo(db, "rastrear", datos).await?
+        }
+        "cotizar_shalom" => {
+            let datos = json!({ "origen": arg(a, "origen"), "destino": arg(a, "destino"), "aereo": a.get("aereo").cloned().unwrap_or(Value::Null) });
+            trabajo(db, "cotizar_shalom", datos).await?
+        }
+        "shalom_pro" => {
+            let (tipo, datos) = match arg(a, "accion") {
+                "pendientes" => ("pro_pendientes", json!({})),
+                "historial" => ("pro_historial", json!({})),
+                "comprobantes" => ("pro_comprobantes", json!({})),
+                "rotulo" => ("pro_rotulo", json!({ "orden": arg(a, "orden") })),
+                "cambiar_clave" => ("pro_cambiar_clave", json!({ "orden": arg(a, "orden"), "clave": arg(a, "clave") })),
+                "subir_lote" => ("pro_subir_lote", json!({ "codigos": a.get("codigos").cloned().unwrap_or(json!([])), "registrar": a.get("registrar").cloned().unwrap_or(json!(false)) })),
+                _ => return Ok(fallo("Acción desconocida. Usa pendientes, historial, comprobantes, rotulo, subir_lote o cambiar_clave.")),
+            };
+            trabajo(db, tipo, datos).await?
+        }
         _ => fallo("Herramienta desconocida."),
     })
+}
+
+/// Crea un trabajo para el agente y espera su resultado hasta 25 segundos, como `POST /api/trabajos`.
+async fn trabajo(db: &D1Database, tipo: &str, datos: Value) -> Result<Value> {
+    let mut v = match trabajos::crear_y_esperar(db, tipo, datos, trabajos::ESPERA_MAX).await? {
+        Ok(v) => v,
+        Err(e) => return Ok(fallo(&e)),
+    };
+    // El PDF del rótulo no va en el texto: es largo y no le sirve a la IA.
+    let pdf = v
+        .pointer("/resultado/pdf_base64")
+        .and_then(Value::as_str)
+        .map(bytes_base64);
+    if let (Some(n), Some(r)) = (pdf, v.get_mut("resultado").and_then(Value::as_object_mut)) {
+        r.remove("pdf_base64");
+        r.insert("pdf_bytes".into(), json!(n));
+        let id = v["id"].as_str().unwrap_or_default();
+        v["nota"] = json!(format!("El PDF ({n} bytes) está en GET /api/trabajos/{id}, campo resultado.pdf_base64, con el mismo token."));
+    }
+    if !matches!(v["estado"].as_str(), Some("listo" | "error")) {
+        let id = v["id"].as_str().unwrap_or_default();
+        v["nota"] = json!(format!("El agente aún no respondió. Consulta GET /api/trabajos/{id} en un rato. Si sigue pendiente, revisa que shalom-kit agente esté abierto en la PC de la tienda."));
+    }
+    Ok(texto(v))
+}
+
+/// Bytes que ocupa un texto en base64 ya decodificado.
+fn bytes_base64(b64: &str) -> usize {
+    let limpio = b64.trim();
+    let relleno = limpio.bytes().rev().take_while(|&b| b == b'=').count();
+    (limpio.len() / 4 * 3).saturating_sub(relleno)
 }
 
 fn respuesta(id: Value, resultado: Value) -> Value {
@@ -266,7 +343,7 @@ pub async fn atender(db: &D1Database, env: &Env, m: &Value) -> Result<Option<Val
                 "protocolVersion": VERSION_PROTOCOLO,
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "shalom-kit", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "Herramientas para tiendas que envían por Shalom (Perú). Revisa pedidos antes de subirlos a Shalom Pro, dice qué hacer hoy y arma mensajes de WhatsApp. Nunca pases la clave de recojo si el pedido tiene saldo por cobrar."
+                "instructions": "Herramientas para tiendas que envían por Shalom (Perú). Revisa pedidos antes de subirlos a Shalom Pro, dice qué hacer hoy y arma mensajes de WhatsApp. rastrear_guia, cotizar_shalom y shalom_pro necesitan el agente abierto en la PC de la tienda: revisa antes agente_conectado. Nunca pases la clave de recojo si el pedido tiene saldo por cobrar."
             }),
         ),
         "ping" => respuesta(id, json!({})),

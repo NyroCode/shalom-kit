@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+
+mod agente;
+mod pro;
 use shalom_core::{
     agencias, cobros, csv, lotes, mensajes, plazos, rotulo, tarifas, validar, Agencia, Pedido,
     Reglas, TipoPaquete,
@@ -113,6 +116,68 @@ enum Comando {
     },
     /// Sugiere una clave de recojo válida para un documento.
     Clave { documento: String },
+    /// Tarifa real de Shalom para una ruta, leída de su calculadora pública (necesita Chrome).
+    CotizarShalom {
+        /// Agencia, distrito o ciudad de origen, como la escribirías en la web de Shalom.
+        origen: String,
+        destino: String,
+        /// Servicio aéreo en vez de terrestre.
+        #[arg(long)]
+        aereo: bool,
+        #[arg(long)]
+        con_ventana: bool,
+    },
+    /// Catálogo oficial de agencias, leído de la página pública de Shalom (necesita Chrome).
+    AgenciasOficiales {
+        /// Solo estos departamentos (se puede repetir). Sin esto, los 25.
+        #[arg(long = "departamento")]
+        departamentos: Vec<String>,
+        /// Dónde guardar el catálogo (JSON). Sin esto, lo muestra.
+        #[arg(long)]
+        salida: Option<PathBuf>,
+        #[arg(long)]
+        con_ventana: bool,
+    },
+    /// Shalom Pro con la sesión que abre una persona en la ventana (no guarda contraseñas).
+    Pro {
+        #[command(subcommand)]
+        accion: pro::AccionPro,
+        /// Carpeta del perfil de Chrome donde queda la sesión (por defecto ~/.shalom-kit/perfil-pro).
+        #[arg(long, global = true)]
+        perfil: Option<PathBuf>,
+        /// Si algo falla, guarda la página aquí (HTML y captura) para ajustar shalom-kit.
+        #[arg(long, global = true)]
+        diagnostico: Option<PathBuf>,
+    },
+    /// Hace en esta PC, con Chrome, lo que piden tu API o Claude (ver docs/agente.md).
+    Agente {
+        /// Tu API de shalom-kit, por ejemplo https://shalom.tudominio.com (o variable SHALOM_API).
+        #[arg(long, env = "SHALOM_API")]
+        api: String,
+        /// Token de tu API (o variable SHALOM_TOKEN).
+        #[arg(long, env = "SHALOM_TOKEN", hide_env_values = true)]
+        token: String,
+        /// Abrir Shalom Pro en una ventana para que una persona entre y atender sus trabajos.
+        #[arg(long)]
+        pro: bool,
+        /// Permitir que el agente pulse «Registrar envíos» (cuesta dinero) cuando se lo pidan.
+        #[arg(long)]
+        permitir_registrar: bool,
+        /// Rastrear cada N minutos los pedidos con guía y anotar los cambios (avisa al webhook).
+        #[arg(long, value_name = "MINUTOS")]
+        vigilar_cada: Option<u64>,
+        /// Plantilla de carga masiva ya descargada. Sin esto, se baja de Shalom Pro.
+        #[arg(long)]
+        plantilla: Option<PathBuf>,
+        /// Agencia de origen, escrita igual que en la plantilla.
+        #[arg(long)]
+        origen: Option<String>,
+        /// Ver las ventanas de Chrome de los trabajos públicos.
+        #[arg(long)]
+        con_ventana: bool,
+        #[arg(long)]
+        perfil: Option<PathBuf>,
+    },
 }
 
 fn leer_coordenadas(s: &str) -> Result<(f64, f64), String> {
@@ -513,6 +578,99 @@ fn run(cli: &Cli) -> Result<ExitCode, String> {
             println!("{}", validar::sugerir_clave(documento));
             Ok(ExitCode::SUCCESS)
         }
+        Comando::CotizarShalom {
+            origen,
+            destino,
+            aereo,
+            con_ventana,
+        } => {
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            let mut op = shalom_rastreo::tarifa_real::OpcionesTarifa::default();
+            op.navegador.con_ventana = *con_ventana;
+            let c = rt.block_on(shalom_rastreo::tarifa_real::cotizar_en_shalom(
+                origen, destino, *aereo, &op,
+            ))?;
+            println!(
+                "{} → {} ({}{})",
+                c.origen_elegido,
+                c.destino_elegido,
+                c.servicio,
+                c.tiempo
+                    .as_deref()
+                    .map(|t| format!(", llega en {t}"))
+                    .unwrap_or_default()
+            );
+            for p in &c.precios {
+                println!(
+                    "  {:<12} S/ {:>7.2}{}",
+                    p.paquete,
+                    p.precio,
+                    p.medidas
+                        .as_deref()
+                        .map(|m| format!("  ({m})"))
+                        .unwrap_or_default()
+                );
+            }
+            println!(
+                "Precios de la calculadora pública de Shalom, consultados el {}.",
+                c.consultado_en
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Comando::AgenciasOficiales {
+            departamentos,
+            salida,
+            con_ventana,
+        } => {
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            let mut op = shalom_rastreo::agencias_oficiales::OpcionesAgencias {
+                departamentos: departamentos.clone(),
+                ..Default::default()
+            };
+            op.navegador.con_ventana = *con_ventana;
+            let c = rt.block_on(shalom_rastreo::agencias_oficiales::agencias_oficiales(&op))?;
+            let json = serde_json::to_string_pretty(&c.agencias).map_err(|e| e.to_string())?;
+            match salida {
+                Some(r) => {
+                    fs::write(r, json)
+                        .map_err(|e| format!("No pude escribir \"{}\": {e}", r.display()))?;
+                    println!(
+                        "{} agencias guardadas en {} ({} sin distrito reconocido).",
+                        c.total,
+                        r.display(),
+                        c.sin_distrito
+                    );
+                }
+                None => println!("{json}"),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Comando::Pro {
+            accion,
+            perfil,
+            diagnostico,
+        } => pro::pro_cmd(accion, perfil.clone(), diagnostico.clone()),
+        Comando::Agente {
+            api,
+            token,
+            pro,
+            permitir_registrar,
+            vigilar_cada,
+            plantilla,
+            origen,
+            con_ventana,
+            perfil,
+        } => agente::agente(agente::OpcionesAgente {
+            api: api.clone(),
+            token: token.clone(),
+            pro: *pro,
+            permitir_registrar: *permitir_registrar,
+            vigilar_cada: *vigilar_cada,
+            plantilla: plantilla.clone(),
+            origen: origen.clone(),
+            con_ventana: *con_ventana,
+            perfil: perfil.clone(),
+        }),
     }
 }
 

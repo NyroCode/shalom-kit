@@ -33,3 +33,20 @@ CREATE TABLE IF NOT EXISTS entregas_webhook (
   error TEXT
 );
 CREATE INDEX IF NOT EXISTS entregas_fecha ON entregas_webhook(fecha);
+
+-- Cola de trabajos para el agente (shalom-kit agente, con Chrome en la PC de la tienda).
+-- estado: pendiente → tomado → listo | error. datos y resultado van como JSON.
+-- La presencia del agente se anota en ajustes, clave 'agente'. Ver docs/agente.md.
+CREATE TABLE IF NOT EXISTS trabajos (
+  id TEXT PRIMARY KEY,
+  tipo TEXT NOT NULL,
+  datos TEXT NOT NULL,
+  estado TEXT NOT NULL,
+  resultado TEXT,
+  error TEXT,
+  codigo_error TEXT,
+  creado_en TEXT NOT NULL,
+  tomado_en TEXT,
+  terminado_en TEXT
+);
+CREATE INDEX IF NOT EXISTS trabajos_estado ON trabajos(estado, creado_en);

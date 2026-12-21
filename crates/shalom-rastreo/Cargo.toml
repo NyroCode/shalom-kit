@@ -1,6 +1,6 @@
 [package]
 name = "shalom-rastreo"
-description = "Lee la página pública de rastreo de Shalom con un Chrome real. Sin login, sin captchas, solo lectura."
+description = "Opera con un Chrome real las páginas públicas de Shalom (rastreo, tarifas, agencias) y Shalom Pro con la sesión que abre una persona. Sin guardar contraseñas ni resolver captchas."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,6 +13,7 @@ serde_json.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 chromiumoxide = { version = "0.9", default-features = false }
 futures = "0.3"
+base64 = "0.22"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 
 [dev-dependencies]

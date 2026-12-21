@@ -27,9 +27,10 @@ Que no esté prohibido por escrito no significa que Shalom lo quiera. Por eso el
 
 - Nunca resuelve ni salta captchas ni logins.
 - Nunca usa endpoints internos ni claves sacadas del JavaScript de Shalom.
-- Nunca crea guías ni paga solo.
+- Nunca guarda la contraseña de Shalom Pro: una persona entra a mano en la ventana del agente.
+- Solo registra envíos en Shalom Pro si la tienda inicia el agente con `--permitir-registrar` y lo pide. Nunca paga.
 - Nunca enumera números de orden para ver envíos ajenos.
-- Usa el rastreo público solo cuando alguien pregunta por su propio pedido.
+- Usa el rastreo público para los pedidos de la propia tienda (a pedido o con `--vigilar-cada`), nunca para barrer guías ajenas.
 
 ## Datos personales (Ley 29733)
 
@@ -45,3 +46,4 @@ Los plazos de `crates/shalom-core/src/config.rs` (48 h de almacén gratis, aband
 |---|---|---|
 | 19/12/2026 | Primera versión del kit | Rastreo público sin probar contra una guía real (ver investigacion.md) |
 | 19/12/2026 | Versión 0.2 en Rust | Rastreo probado con Chrome real contra una página con la misma forma que la de Shalom, no contra Shalom |
+| 21/12/2026 | Versión 0.3: agente, tarifa real, agencias oficiales y Shalom Pro con sesión manual | Tarifa real y agencias probadas en la página real de Shalom a mano; scripts de Shalom Pro escritos con lo publicado por otros proyectos y probados contra una copia, falta una prueba con una cuenta real |

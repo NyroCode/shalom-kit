@@ -31,3 +31,13 @@ Este proyecto incluye código adaptado de:
 
 Shalom es una marca de Shalom Empresarial S.A.C. Este proyecto no está
 afiliado ni respaldado por Shalom.
+
+Este proyecto incluye datos de:
+
+  ubigeo-peru-aumentado — ubigeo_distrito.csv
+  https://github.com/jmcastagnetto/ubigeo-peru-aumentado
+  Copyright (c) 2021 Jesus M. Castagnetto
+  Licencia MIT (mismo texto de arriba). Los códigos y nombres vienen del INEI.
+
+  Usado en: datos/ubigeo-inei.csv (solo ubigeo, departamento, provincia, distrito y la
+  latitud y longitud de la capital del distrito)

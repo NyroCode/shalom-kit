@@ -19,3 +19,4 @@ clap = { version = "4", features = ["derive", "env"] }
 shalom-rastreo = { path = "../shalom-rastreo" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 ureq = { version = "2", features = ["json"] }
+base64 = "0.22"

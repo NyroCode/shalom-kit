@@ -29,6 +29,7 @@ pub mod plazos;
 pub mod rotulo;
 pub mod tarifas;
 pub mod tipos;
+pub mod ubigeo;
 pub mod validar;
 pub mod webhooks;
 

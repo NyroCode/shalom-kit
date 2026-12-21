@@ -10,12 +10,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use shalom_core::{
     agencias, cobros, csv, lotes, mensajes, plazos, validar, Agencia, EstadoEnvio, Evento,
-    FuenteEvento, Guia, Pago, Pedido, Reglas,
+    FuenteEvento, Guia, Pago, Pedido, Problema, Reglas,
 };
 use worker::*;
 
 mod extras;
 mod mcp;
+mod trabajos;
 
 fn ahora() -> String {
     // Hora de Lima (UTC-5, sin horario de verano): así las fechas se leen como las ve la tienda.
@@ -103,6 +104,81 @@ fn recalcular_listo(mut p: Pedido) -> Pedido {
         }
     }
     p
+}
+
+/// Anota un estado nuevo, guarda el pedido y avisa al webhook si cambió.
+/// Lo usan la ruta de estado, la IA y la cola de trabajos: así todos dejan el mismo rastro.
+async fn anotar_estado(
+    db: &D1Database,
+    p: &Pedido,
+    evento: Evento,
+) -> Result<std::result::Result<Pedido, String>> {
+    match plazos::registrar_estado(p, evento) {
+        Ok(nuevo) => {
+            guardar_pedido(db, &nuevo).await?;
+            extras::avisar_cambio(db, p.estado, &nuevo).await;
+            Ok(Ok(nuevo))
+        }
+        Err(e) => Ok(Err(e)),
+    }
+}
+
+/// Por qué no se pudo poner una guía.
+enum FalloGuia {
+    /// Número o código mal escritos.
+    Problemas(Vec<Problema>),
+    /// El pedido no puede pasar a "guía creada" (por ejemplo, sigue en borrador).
+    Estado(String),
+}
+
+/// Le pone su N° de orden y código a un pedido, lo pasa a "guía creada" y avisa al webhook.
+async fn anotar_guia(
+    db: &D1Database,
+    mut p: Pedido,
+    numero: &str,
+    codigo: &str,
+    fuente: FuenteEvento,
+    detalle: Option<String>,
+) -> Result<std::result::Result<Pedido, FalloGuia>> {
+    let (numero, codigo) = (numero.trim(), codigo.trim());
+    let problemas = validar::validar_numero_guia(numero, codigo);
+    if !problemas.is_empty() {
+        return Ok(Err(FalloGuia::Problemas(problemas)));
+    }
+    let antes = p.estado;
+    p.guia = Some(Guia {
+        numero: numero.into(),
+        codigo: codigo.to_uppercase(),
+    });
+    match plazos::registrar_estado(
+        &p,
+        Evento {
+            estado: EstadoEnvio::GuiaCreada,
+            fecha: ahora(),
+            fuente,
+            detalle,
+        },
+    ) {
+        Ok(nuevo) => {
+            guardar_pedido(db, &nuevo).await?;
+            extras::avisar_cambio(db, antes, &nuevo).await;
+            Ok(Ok(nuevo))
+        }
+        Err(e) => Ok(Err(FalloGuia::Estado(e))),
+    }
+}
+
+/// Reemplaza todo el catálogo de agencias.
+async fn reemplazar_agencias(db: &D1Database, agencias: &[Agencia]) -> Result<()> {
+    let mut lote = vec![db.prepare("DELETE FROM agencias")];
+    for a in agencias {
+        lote.push(
+            db.prepare("INSERT INTO agencias (id, datos) VALUES (?1, ?2)")
+                .bind(&[a.id.as_str().into(), serde_json::to_string(a)?.into()])?,
+        );
+    }
+    db.batch(lote).await?;
+    Ok(())
 }
 
 /// Compara en tiempo constante para no filtrar el token por tiempos de respuesta.
@@ -218,31 +294,19 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             let d = db(&ctx)?;
             let Some(p) = leer_pedido(&d, &codigo(&ctx)).await? else { return error("No existe ese pedido.", 404) };
             let Ok(c) = req.json::<CambioEstado>().await else { return error("Manda {\"estado\": \"en_transito\"} (u otro estado).", 400) };
-            match plazos::registrar_estado(&p, Evento { estado: c.estado, fecha: c.fecha.unwrap_or_else(ahora), fuente: FuenteEvento::Manual, detalle: c.detalle }) {
-                Ok(nuevo) => {
-                    guardar_pedido(&d, &nuevo).await?;
-                    extras::avisar_cambio(&d, p.estado, &nuevo).await;
-                    Response::from_json(&nuevo)
-                }
+            match anotar_estado(&d, &p, Evento { estado: c.estado, fecha: c.fecha.unwrap_or_else(ahora), fuente: FuenteEvento::Manual, detalle: c.detalle }).await? {
+                Ok(nuevo) => Response::from_json(&nuevo),
                 Err(e) => error(&e, 409),
             }
         })
         .post_async("/api/pedidos/:codigo/guia", |mut req, ctx| async move {
             let d = db(&ctx)?;
-            let Some(mut p) = leer_pedido(&d, &codigo(&ctx)).await? else { return error("No existe ese pedido.", 404) };
+            let Some(p) = leer_pedido(&d, &codigo(&ctx)).await? else { return error("No existe ese pedido.", 404) };
             let Ok(g) = req.json::<NuevaGuia>().await else { return error("Manda {\"numero\": \"...\", \"codigo\": \"...\"}.", 400) };
-            let problemas = validar::validar_numero_guia(g.numero.trim(), g.codigo.trim());
-            if !problemas.is_empty() {
-                return Ok(Response::from_json(&json!({ "problemas": problemas }))?.with_status(400));
-            }
-            p.guia = Some(Guia { numero: g.numero.trim().into(), codigo: g.codigo.trim().to_uppercase() });
-            match plazos::registrar_estado(&p, Evento { estado: EstadoEnvio::GuiaCreada, fecha: ahora(), fuente: FuenteEvento::Manual, detalle: None }) {
-                Ok(nuevo) => {
-                    guardar_pedido(&d, &nuevo).await?;
-                    extras::avisar_cambio(&d, p.estado, &nuevo).await;
-                    Response::from_json(&nuevo)
-                }
-                Err(e) => error(&e, 409),
+            match anotar_guia(&d, p, &g.numero, &g.codigo, FuenteEvento::Manual, None).await? {
+                Ok(nuevo) => Response::from_json(&nuevo),
+                Err(FalloGuia::Problemas(problemas)) => Ok(Response::from_json(&json!({ "problemas": problemas }))?.with_status(400)),
+                Err(FalloGuia::Estado(e)) => error(&e, 409),
             }
         })
         .post_async("/api/pedidos/:codigo/pago", |mut req, ctx| async move {
@@ -298,12 +362,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
                 Ok(a) => a,
                 Err(e) => return error(&e, 400),
             };
-            let d = db(&ctx)?;
-            let mut lote = vec![d.prepare("DELETE FROM agencias")];
-            for a in &agencias {
-                lote.push(d.prepare("INSERT INTO agencias (id, datos) VALUES (?1, ?2)").bind(&[a.id.as_str().into(), serde_json::to_string(a)?.into()])?);
-            }
-            d.batch(lote).await?;
+            reemplazar_agencias(&db(&ctx)?, &agencias).await?;
             Response::from_json(&json!({ "agencias": agencias.len() }))
         })
         .get_async("/api/agencias", |req, ctx| async move {
@@ -351,6 +410,20 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             let n = ctx.param("dni").cloned().unwrap_or_default();
             extras::dni_http(&ctx.env, &n).await
         })
+        // Cola de trabajos para el agente (Chrome en la PC de la tienda). Ver docs/agente.md.
+        .get_async("/api/agente/trabajo", |req, ctx| async move { trabajos::tomar(req, db(&ctx)?).await })
+        .post_async("/api/agente/trabajo/:id", |req, ctx| async move {
+            let id = ctx.param("id").cloned().unwrap_or_default();
+            trabajos::responder(req, db(&ctx)?, &id).await
+        })
+        .get_async("/api/agente", |_, ctx| async move { trabajos::estado_agente(db(&ctx)?).await })
+        .post_async("/api/trabajos", |req, ctx| async move { trabajos::post_trabajo(req, db(&ctx)?).await })
+        .get_async("/api/trabajos/:id", |_, ctx| async move {
+            let id = ctx.param("id").cloned().unwrap_or_default();
+            trabajos::get_trabajo(db(&ctx)?, &id).await
+        })
+        .post_async("/api/rastrear", |req, ctx| async move { trabajos::post_rastrear(req, db(&ctx)?).await })
+        .get_async("/api/cotizar/shalom", |req, ctx| async move { trabajos::get_cotizar_shalom(req, db(&ctx)?).await })
         // Para conectar una IA (cliente MCP por HTTP). Ver docs/ia.md.
         .post_async("/api/mcp", |req, ctx| async move { mcp::post(req, db(&ctx)?, &ctx.env).await })
         .get("/api/mcp", |_, _| error("Usa POST con JSON-RPC (cliente MCP).", 405))

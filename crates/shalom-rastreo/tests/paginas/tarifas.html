@@ -1,0 +1,45 @@
+<!doctype html><html><body><div id="app">
+<div class="grid"><div class="relative" id="cajaO"><input placeholder="Ingresa origen" id="o"></div>
+<div class="relative" id="cajaD"><input placeholder="Ingresa destino" id="d" disabled></div></div>
+<label><input type="checkbox" aria-label="Terrestre" checked>Terrestre</label><label><input type="checkbox" aria-label="Aéreo" id="aereo">Aéreo</label>
+<div id="ver"></div></div>
+<footer>protected by reCAPTCHA</footer>
+<script>
+const AGENCIAS = { arequipa: ['AV PARRA 379', 'ZAMACOLA', 'CAYMA'], cusco: ['AV ANTONIO LORENA', 'TICA TICA'] };
+const PRECIOS = { Sobre: 8, 'Paquete XXS': 8, 'Paquete XS': 10, 'Paquete S': 12, 'Paquete M': 14, 'Paquete L': 20, 'Otra medida': 20 };
+const elegido = {};
+function menu(caja, input, lista, alElegir) {
+  let m = caja.querySelector('[role=menu]'); if (m) m.remove();
+  m = document.createElement('div'); m.setAttribute('role', 'menu');
+  const n = document.createElement('div'); n.setAttribute('role', 'none'); m.appendChild(n);
+  lista.forEach((t) => { const o = document.createElement('div'); o.className = 'p-2 m-2'; o.textContent = t; o.onclick = () => { input.value = t; m.remove(); alElegir(t); }; n.appendChild(o); });
+  caja.appendChild(m);
+}
+function buscar(v) { const k = v.toLowerCase(); if (AGENCIAS[k]) return AGENCIAS[k]; return Object.values(AGENCIAS).flat().filter((a) => a.toLowerCase().includes(k)); }
+document.getElementById('o').addEventListener('input', (e) => setTimeout(() => menu(document.getElementById('cajaO'), e.target, buscar(e.target.value), (t) => { elegido.o = t; document.getElementById('d').disabled = false; }), 200));
+document.getElementById('d').addEventListener('input', (e) => setTimeout(() => menu(document.getElementById('cajaD'), e.target, buscar(e.target.value), (t) => { elegido.d = t; const b = document.createElement('button'); b.textContent = 'Ver Tarifas'; b.onclick = detalle; document.getElementById('ver').appendChild(b); }), 200));
+function detalle() {
+  history.pushState({}, '', '/tarifas/detalle');
+  const aereo = document.getElementById('aereo').checked;
+  const cats = [['Sobre', []], ['Paquete', ['XXS', 'XS', 'S', 'M', 'L']], ['Otra medida', []]];
+  let c = 0, t = 0;
+  document.getElementById('app').innerHTML = `<div class="detalle"><div class="h-full flex flex-col" id="sec">
+    <div class="md:mb-8"><p>Tipo de mercadería</p><div>Tiempo referencial de llegada ${aereo ? '1 día' : '3 días'}.</div></div>
+    <div class="flex flex-col items-center"><div class="text-xl" id="nombre"></div>
+      <div class="flex items-center mb-3"><div class="w-[42px]"><button id="prev">&lt;</button></div><img alt=""><div class="w-[52px]"><button id="next">&gt;</button></div></div>
+      <div class="flex flex-row" id="tam"></div></div></div>
+    <div id="precio"></div></div>`;
+  const pintar = () => {
+    const [cat, tams] = cats[c];
+    const nombre = tams.length ? 'Paquete ' + tams[t] : cat;
+    document.getElementById('nombre').textContent = nombre;
+    document.getElementById('tam').innerHTML = '';
+    tams.forEach((x, i) => { const d = document.createElement('div'); const b = document.createElement('button'); b.textContent = x; b.onclick = () => { t = i; pintar(); }; d.appendChild(b); document.getElementById('tam').appendChild(d); });
+    const p = PRECIOS[nombre] + (aereo ? 5 : 0);
+    document.getElementById('precio').innerHTML = `<p>${nombre}</p><p>${nombre === 'Paquete S' ? '20 x 13 x 12 cm Peso máx. 2 kg' : ''}</p><p>Precio</p><p>S/ ${p.toFixed(2)}</p><p>Precio por kilo: S/.1.00 | Precio por volumen: S/.232.00</p>`;
+  };
+  document.getElementById('prev').onclick = () => { c = Math.max(0, c - 1); t = 0; pintar(); };
+  document.getElementById('next').onclick = () => { c = Math.min(cats.length - 1, c + 1); t = 0; pintar(); };
+  pintar();
+}
+</script></body></html>

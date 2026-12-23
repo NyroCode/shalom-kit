@@ -97,3 +97,10 @@ footer { margin-top: 40px; border-top: 2px solid var(--borde); padding-top: 12px
 .lista-simple { list-style: none; padding: 0; }
 .lista-simple li { padding: 10px 12px; border-bottom: 1px solid var(--borde); }
 h3 { font-size: 1.2rem; margin: 22px 0 6px; }
+
+/* Ayuda de Nyro: botón de WhatsApp y pie «Hecho por Nyro» */
+.ayuda-nyro { margin: 28px 0 8px; padding: 18px 20px; border: 2px solid var(--borde); border-radius: 16px; background: var(--panel); }
+.ayuda-nyro h2 { margin-top: 0; }
+.ayuda-nyro p { margin: 6px 0 14px; }
+.boton.whatsapp { background: #128c48; border-color: #128c48; color: #ffffff; text-decoration: none; }
+.hecho-por a { color: inherit; }

@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>shalom-kit · Envía por Shalom sin enredos</title>
   <meta name="description" content="Herramienta libre para tiendas que envían por Shalom: revisa tus pedidos, arma el Excel de carga masiva, controla los plazos y avisa por WhatsApp.">
+  <!-- Vista previa al compartir y URL canónica de la versión alojada por Nyro.
+       Si alojas tu propia copia, cambia shalom.devnyro.com por tu dominio. -->
+  <link rel="canonical" href="https://shalom.devnyro.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="shalom-kit · Nyro">
+  <meta property="og:locale" content="es_PE">
+  <meta property="og:url" content="https://shalom.devnyro.com/">
+  <meta property="og:title" content="shalom-kit: envía por Shalom sin enredos">
+  <meta property="og:description" content="Gratis para tiendas que envían por Shalom: revisa tus pedidos, arma el Excel para Shalom Pro y avisa por WhatsApp. Tus datos se quedan en tu computadora.">
+  <meta property="og:image" content="https://shalom.devnyro.com/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="shalom-kit: envía por Shalom sin enredos. Revisa pedidos, arma el Excel y avisa por WhatsApp.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
@@ -30,6 +44,12 @@
         <div class="tarjeta"><span class="icono">🙋</span><h3>Tú solo</h3><p>Aprieta <b>Empezar</b> y sigue los pasos.</p></div>
         <div class="tarjeta" id="con-ia"><span class="icono">🤖</span><h3>Con tu IA</h3><p>Conéctalo a Claude o ChatGPT y pídele: <i>“revisa mis pedidos de hoy”</i>.</p>
           <p><a href="https://github.com/NyroCode/shalom-kit/blob/main/docs/ia.md">Cómo conectarla</a></p></div>
+      </div>
+
+      <div class="ayuda-nyro">
+        <h2>¿Te lo dejamos listo?</h2>
+        <p>Cargamos tus agencias y tu Excel de pedidos, y te enseñamos a usarlo con tu tienda.</p>
+        <a class="boton whatsapp" href="https://wa.me/51978349180?text=Hola%20Nyro%2C%20vengo%20de%20shalom-kit.%20%C2%BFMe%20lo%20pueden%20dejar%20listo%20para%20mi%20tienda%3F" target="_blank" rel="noopener">¿Te lo dejamos listo? Escríbenos</a>
       </div>
     </section>
 
@@ -145,6 +165,7 @@
       <label class="boton secundario">Cargar copia<input type="file" id="importar" accept=".json" hidden></label>
     </div>
     <p>shalom-kit <span id="version"></span> · Libre y gratis (licencia MIT) · No es de Shalom. <a href="https://github.com/NyroCode/shalom-kit">Código</a></p>
+    <p class="hecho-por">Hecho por <a href="https://devnyro.com/?utm_source=shalom-kit&amp;utm_medium=referral&amp;utm_campaign=hecho-por-nyro">Nyro</a>, estudio de software de Arequipa · <a href="https://wa.me/51978349180?text=Hola%20Nyro%2C%20vengo%20de%20shalom-kit.%20%C2%BFMe%20lo%20pueden%20dejar%20listo%20para%20mi%20tienda%3F" target="_blank" rel="noopener">¿Te lo dejamos listo? Escríbenos</a></p>
   </footer>
 
   <div id="toast" role="status" aria-live="polite"></div>
